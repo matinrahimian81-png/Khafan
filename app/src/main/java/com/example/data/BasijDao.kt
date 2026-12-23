@@ -63,6 +63,34 @@ interface BasijDao {
     @Query("DELETE FROM programs")
     suspend fun clearPrograms()
 
+    // Program Registrations
+    @Query("SELECT * FROM program_registrations ORDER BY registeredAt DESC")
+    fun observeRegistrations(): Flow<List<ProgramRegistrationEntity>>
+
+    @Query("SELECT * FROM program_registrations")
+    suspend fun getAllRegistrationsOnce(): List<ProgramRegistrationEntity>
+
+    @Query("SELECT * FROM program_registrations WHERE programId = :programId ORDER BY registeredAt DESC")
+    suspend fun getRegistrationsForProgram(programId: Long): List<ProgramRegistrationEntity>
+
+    @Query("SELECT * FROM program_registrations WHERE programId = :programId AND memberId = :memberId LIMIT 1")
+    suspend fun findRegistration(programId: Long, memberId: Long): ProgramRegistrationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRegistration(registration: ProgramRegistrationEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRegistrations(registrations: List<ProgramRegistrationEntity>)
+
+    @Delete
+    suspend fun deleteRegistration(registration: ProgramRegistrationEntity)
+
+    @Query("DELETE FROM program_registrations WHERE programId = :programId")
+    suspend fun deleteRegistrationsForProgram(programId: Long)
+
+    @Query("DELETE FROM program_registrations")
+    suspend fun clearRegistrations()
+
     // Shifts
     @Query("SELECT * FROM shifts ORDER BY createdAt DESC")
     fun observeShifts(): Flow<List<ShiftEntity>>

@@ -46,6 +46,16 @@ data class SupabaseProgramDto(
     @Json(name = "created_at") val createdAt: Long = System.currentTimeMillis()
 )
 
+data class SupabaseRegistrationDto(
+    val id: Long? = null,
+    @Json(name = "program_id") val programId: Long,
+    @Json(name = "member_id") val memberId: Long = 0L,
+    @Json(name = "member_name") val memberName: String,
+    @Json(name = "member_phone") val memberPhone: String = "",
+    @Json(name = "member_rank") val memberRank: String = MemberRank.ORDINARY.name,
+    @Json(name = "registered_at") val registeredAt: Long = System.currentTimeMillis()
+)
+
 data class SupabaseShiftDto(
     val id: Long? = null,
     @Json(name = "member_name") val memberName: String,
@@ -158,6 +168,26 @@ fun ProgramEntity.toDto(includeId: Boolean = id > 0L) = SupabaseProgramDto(
     coverKey = coverKey,
     coverImageUrl = coverImageUrl,
     createdAt = createdAt
+)
+
+fun SupabaseRegistrationDto.toEntity() = ProgramRegistrationEntity(
+    id = id ?: 0L,
+    programId = programId,
+    memberId = memberId,
+    memberName = memberName,
+    memberPhone = memberPhone,
+    memberRank = memberRank,
+    registeredAt = registeredAt
+)
+
+fun ProgramRegistrationEntity.toDto(includeId: Boolean = id > 0L) = SupabaseRegistrationDto(
+    id = if (includeId) id else null,
+    programId = programId,
+    memberId = memberId,
+    memberName = memberName,
+    memberPhone = memberPhone,
+    memberRank = memberRank,
+    registeredAt = registeredAt
 )
 
 fun SupabaseShiftDto.toEntity() = ShiftEntity(

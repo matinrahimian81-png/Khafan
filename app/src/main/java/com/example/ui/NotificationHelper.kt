@@ -1,0 +1,122 @@
+package com.example.ui
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+
+class NotificationHelper(private val context: Context) {
+
+    private val appContext: Context = context.applicationContext
+
+    init {
+        ensureChannel()
+    }
+
+    fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "اعلان‌های پایگاه پ۵",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "اطلاعیه‌ها، برنامه‌ها و ثبت‌نام‌های جدید در پایگاه پ۵"
+                enableVibration(true)
+            }
+            val manager = appContext.getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
+        }
+    }
+
+    fun hasNotificationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            NotificationManagerCompat.from(appContext).areNotificationsEnabled()
+        }
+    }
+
+    fun notifyNewNotice(id: Long, title: String, body: String, isUrgent: Boolean) {
+        val prefix = if (isUrgent) "اطلاعیه فوری: " else "اطلاعیه جدید: "
+        postNotification(
+            notificationId = (NOTICE_ID_OFFSET + (id.toInt() and 0x0FFF)),
+            title = "$prefix$title",
+            message = body,
+            priority = if (isUrgent) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun notifyNewProgram(id: Long, title: String, dateFa: String, location: String) {
+        val detail = listOf(dateFa, location).filter { it.isNotBlank() }.joinToString(" • ")
+        postNotification(
+            notificationId = (PROGRAM_ID_OFFSET + (id.toInt() and 0x0FFF)),
+            title = "برنامه جدید: $title",
+            message = detail.ifBlank { "برای مشاهده جزئیات و ثبت حضور وارد برنامه شوید." },
+            priority = NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    fun notifyParticipantJoined(programId: Long, programTitle: String, participantName: String) {
+        postNotification(
+            notificationId = (REGISTRATION_ID_OFFSET + ((programId.toInt() + participantName.hashCode()) and 0x0FFF)),
+            title = "ثبت‌نام جدید در «$programTitle»",
+            message = "$participantName حضور خود را در این برنامه ثبت کرد.",
+            priority = NotificationCompat.PRIORITY_DEFAULT
+        )
+    }
+
+    private fun postNotification(
+        notificationId: Int,
+        title: String,
+        message: String,
+        priority: Int
+    ) {
+        if (!hasNotificationPermission()) return
+        ensureChannel()
+
+        val intent = Intent(appContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            appContext,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(priority)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(appContext).notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "p5_updates"
+        private const val NOTICE_ID_OFFSET = 1000
+        private const val PROGRAM_ID_OFFSET = 5000
+        private const val REGISTRATION_ID_OFFSET = 9000
+    }
+}

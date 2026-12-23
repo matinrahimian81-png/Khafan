@@ -1,6 +1,11 @@
 package com.example.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,11 +41,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.toPersianDigits
 import com.example.ui.screens.BaseSettingsSheet
@@ -59,8 +69,31 @@ fun BasijApp(
     val session by viewModel.session.collectAsStateWithLifecycle()
     val authError by viewModel.authError.collectAsStateWithLifecycle()
     val cloudStatus by viewModel.cloudStatus.collectAsStateWithLifecycle()
+    val initialSyncFinished by viewModel.initialSyncFinished.collectAsStateWithLifecycle()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var askedNotificationPermission by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Respect user choice silently */ }
+
+    LaunchedEffect(session, notificationsEnabled) {
+        if (session != UserSession.Entry && notificationsEnabled && !askedNotificationPermission) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    askedNotificationPermission = true
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { msg ->
@@ -83,25 +116,53 @@ fun BasijApp(
         }
 
         is UserSession.Member -> {
-            val activeMember = state.members.firstOrNull { it.id == currentSession.memberId }
+            val activeMember = viewModel.resolveMember(currentSession, state.members)
             if (activeMember == null) {
-                LaunchedEffect(Unit) {
-                    viewModel.logout()
+                if (state.isLoading || !initialSyncFinished) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else {
+                    LaunchedEffect(currentSession) {
+                        viewModel.logout()
+                    }
                 }
             } else {
+                val permissions = remember(activeMember.rank) {
+                    viewModel.resolvePermissions(currentSession, state.members)
+                }
                 BackHandler(enabled = currentSession.enteredFromAdmin) {
                     viewModel.returnToAdminFromPreview()
                 }
                 UserPanelScreen(
                     state = state,
                     member = activeMember,
+                    permissions = permissions,
                     enteredFromAdmin = currentSession.enteredFromAdmin,
+                    notificationsEnabled = notificationsEnabled,
                     snackbarHostState = snackbarHostState,
+                    onToggleNotifications = viewModel::setNotificationsEnabled,
                     onMarkNoticeRead = viewModel::markNoticeRead,
                     onToggleProgramCheckIn = viewModel::toggleProgramCheckIn,
                     onToggleDarkMode = { viewModel.toggleDarkMode(state.profile) },
                     onBackToAdmin = viewModel::returnToAdminFromPreview,
-                    onLogout = viewModel::logout
+                    onLogout = viewModel::logout,
+                    onSaveMember = viewModel::saveMember,
+                    onCycleMemberAttendance = viewModel::cycleMemberAttendance,
+                    onDeleteMember = viewModel::deleteMember,
+                    onRegenerateMemberAddress = viewModel::regenerateMemberAddress,
+                    onSaveProgram = viewModel::saveProgram,
+                    onUploadProgramImage = { uri, onResult ->
+                        viewModel.uploadProgramCoverImage(context, uri, onResult)
+                    },
+                    onCleanupUnusedImage = viewModel::cleanupUnusedProgramImage,
+                    onDeleteProgram = viewModel::deleteProgram,
+                    onSaveShift = viewModel::saveShift,
+                    onCycleShiftStatus = viewModel::cycleShiftStatus,
+                    onDeleteShift = viewModel::deleteShift,
+                    onSaveNotice = viewModel::saveNotice,
+                    onToggleNoticePin = viewModel::toggleNoticePinned,
+                    onDeleteNotice = viewModel::deleteNotice
                 )
             }
         }
@@ -111,6 +172,7 @@ fun BasijApp(
                 viewModel = viewModel,
                 state = state,
                 cloudStatus = cloudStatus,
+                notificationsEnabled = notificationsEnabled,
                 snackbarHostState = snackbarHostState
             )
         }
@@ -122,6 +184,7 @@ private fun AdminPanelContent(
     viewModel: BasijViewModel,
     state: BasijUiState,
     cloudStatus: CloudStatusUi,
+    notificationsEnabled: Boolean,
     snackbarHostState: SnackbarHostState
 ) {
     val context = LocalContext.current
@@ -269,7 +332,9 @@ private fun AdminPanelContent(
                                     viewModel.setShowAddNoticeSheet(true)
                                 },
                                 onToggleCheckIn = { viewModel.toggleProgramCheckIn(it) },
-                                onNoticeClick = { viewModel.markNoticeRead(it) }
+                                onNoticeClick = { viewModel.markNoticeRead(it) },
+                                currentMemberId = 0L,
+                                canViewParticipants = true
                             )
                             AppDestination.MEMBERS -> MembersScreen(
                                 members = state.members,
@@ -305,7 +370,12 @@ private fun AdminPanelContent(
                                 onDeleteProgram = viewModel::deleteProgram,
                                 onSaveShift = viewModel::saveShift,
                                 onCycleShiftStatus = viewModel::cycleShiftStatus,
-                                onDeleteShift = viewModel::deleteShift
+                                onDeleteShift = viewModel::deleteShift,
+                                registrations = state.registrations,
+                                currentMemberId = 0L,
+                                canManagePrograms = true,
+                                canManageShifts = true,
+                                canViewParticipants = true
                             )
                             AppDestination.NOTICES -> NoticesScreen(
                                 notices = state.notices,
@@ -339,7 +409,9 @@ private fun AdminPanelContent(
             onToggleDarkMode = { viewModel.toggleDarkMode(state.profile) },
             onResetSampleData = viewModel::resetSampleData,
             onChangePassword = viewModel::changeAdminPassword,
-            onLogout = viewModel::logout
+            onLogout = viewModel::logout,
+            notificationsEnabled = notificationsEnabled,
+            onToggleNotifications = viewModel::setNotificationsEnabled
         )
     }
 }

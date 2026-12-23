@@ -72,6 +72,30 @@ interface SupabaseApi {
         @Query("id") idFilter: String
     )
 
+    // Program Registrations
+    @GET("program_registrations")
+    suspend fun getRegistrations(
+        @Query("select") select: String = "*",
+        @Query("order") order: String = "registered_at.desc"
+    ): List<SupabaseRegistrationDto>
+
+    @POST("program_registrations")
+    suspend fun createRegistration(
+        @Body registration: SupabaseRegistrationDto,
+        @Header("Prefer") prefer: String = "return=representation"
+    ): List<SupabaseRegistrationDto>
+
+    @DELETE("program_registrations")
+    suspend fun deleteRegistration(
+        @Query("id") idFilter: String
+    )
+
+    @DELETE("program_registrations")
+    suspend fun deleteRegistrationByProgramAndMember(
+        @Query("program_id") programIdFilter: String,
+        @Query("member_id") memberIdFilter: String
+    )
+
     // Shifts
     @GET("shifts")
     suspend fun getShifts(

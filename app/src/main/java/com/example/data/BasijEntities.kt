@@ -7,8 +7,115 @@ enum class MemberRank(val labelFa: String) {
     COMMANDER("فرمانده پایگاه"),
     COUNCIL("شورای پایگاه"),
     ACTIVE("بسیجی فعال"),
-    ORDINARY("بسیجی عادی"),
-    BATTALION("عضو گردان")
+    ORDINARY("بسیجی عادی")
+}
+
+data class RolePermissions(
+    val isFullAdmin: Boolean = false,
+    val canViewMembers: Boolean = false,
+    val canManageMembers: Boolean = false,
+    val canDeleteMembers: Boolean = false,
+    val canManagePrograms: Boolean = false,
+    val canViewParticipants: Boolean = false,
+    val canManageShifts: Boolean = false,
+    val canManageNotices: Boolean = false,
+    val canManageBaseSettings: Boolean = false,
+    val roleLabelFa: String = "",
+    val summaryItemsFa: List<String> = emptyList()
+) {
+    val hasAnyManagementAccess: Boolean
+        get() = canManageMembers || canManagePrograms || canManageShifts || canManageNotices
+
+    companion object {
+        val Admin = RolePermissions(
+            isFullAdmin = true,
+            canViewMembers = true,
+            canManageMembers = true,
+            canDeleteMembers = true,
+            canManagePrograms = true,
+            canViewParticipants = true,
+            canManageShifts = true,
+            canManageNotices = true,
+            canManageBaseSettings = true,
+            roleLabelFa = "مدیریت کل پایگاه",
+            summaryItemsFa = listOf(
+                "دسترسی کامل به اعضا، برنامه‌ها، کشیک‌ها و اطلاعیه‌ها",
+                "مشاهده شرکت‌کنندگان هر پویش و برنامه",
+                "تنظیمات پایگاه، رمز عبور مدیریت و تصویر بنر"
+            )
+        )
+
+        fun forRank(rank: MemberRank): RolePermissions = when (rank) {
+            MemberRank.COMMANDER -> RolePermissions(
+                isFullAdmin = false,
+                canViewMembers = true,
+                canManageMembers = true,
+                canDeleteMembers = true,
+                canManagePrograms = true,
+                canViewParticipants = true,
+                canManageShifts = true,
+                canManageNotices = true,
+                canManageBaseSettings = false,
+                roleLabelFa = rank.labelFa,
+                summaryItemsFa = listOf(
+                    "مدیریت کامل اعضا، حضور و غیاب و نشانی‌های ورود",
+                    "ایجاد، ویرایش و حذف برنامه‌ها و مشاهده شرکت‌کنندگان",
+                    "مدیریت کامل کشیک‌ها و انتشار اطلاعیه‌ها"
+                )
+            )
+            MemberRank.COUNCIL -> RolePermissions(
+                isFullAdmin = false,
+                canViewMembers = true,
+                canManageMembers = false,
+                canDeleteMembers = false,
+                canManagePrograms = true,
+                canViewParticipants = true,
+                canManageShifts = true,
+                canManageNotices = true,
+                canManageBaseSettings = false,
+                roleLabelFa = rank.labelFa,
+                summaryItemsFa = listOf(
+                    "ایجاد و مدیریت برنامه‌ها و مشاهده شرکت‌کنندگان",
+                    "برنامه‌ریزی کشیک‌ها و انتشار یا ویرایش اطلاعیه‌ها",
+                    "مشاهده فهرست اعضا (بدون حذف عضو یا تغییر تنظیمات کل)"
+                )
+            )
+            MemberRank.ACTIVE -> RolePermissions(
+                isFullAdmin = false,
+                canViewMembers = false,
+                canManageMembers = false,
+                canDeleteMembers = false,
+                canManagePrograms = false,
+                canViewParticipants = false,
+                canManageShifts = false,
+                canManageNotices = false,
+                canManageBaseSettings = false,
+                roleLabelFa = rank.labelFa,
+                summaryItemsFa = listOf(
+                    "مشاهده اطلاعیه‌ها و برنامه‌های پایگاه",
+                    "ثبت یا لغو حضور در برنامه‌ها و پویش‌ها",
+                    "مشاهده کشیک‌های شخصی و کارت عضویت"
+                )
+            )
+            MemberRank.ORDINARY -> RolePermissions(
+                isFullAdmin = false,
+                canViewMembers = false,
+                canManageMembers = false,
+                canDeleteMembers = false,
+                canManagePrograms = false,
+                canViewParticipants = false,
+                canManageShifts = false,
+                canManageNotices = false,
+                canManageBaseSettings = false,
+                roleLabelFa = rank.labelFa,
+                summaryItemsFa = listOf(
+                    "مشاهده اطلاعیه‌های پایگاه",
+                    "ثبت یا لغو حضور در برنامه‌ها و پویش‌ها",
+                    "مشاهده کشیک‌های شخصی و کارت عضویت"
+                )
+            )
+        }
+    }
 }
 
 enum class AttendanceStatus(val labelFa: String) {
@@ -77,6 +184,17 @@ data class ProgramEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "program_registrations")
+data class ProgramRegistrationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val programId: Long,
+    val memberId: Long,
+    val memberName: String,
+    val memberPhone: String = "",
+    val memberRank: String = MemberRank.ORDINARY.name,
+    val registeredAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "shifts")
 data class ShiftEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -119,7 +237,8 @@ data class BaseProfileEntity(
 )
 
 fun memberRankOf(value: String): MemberRank =
-    MemberRank.entries.firstOrNull { it.name == value } ?: MemberRank.ORDINARY
+    if (value == "BATTALION") MemberRank.ACTIVE
+    else MemberRank.entries.firstOrNull { it.name == value } ?: MemberRank.ORDINARY
 
 fun attendanceStatusOf(value: String): AttendanceStatus =
     AttendanceStatus.entries.firstOrNull { it.name == value } ?: AttendanceStatus.PRESENT

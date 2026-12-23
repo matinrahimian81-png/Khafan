@@ -9,11 +9,12 @@ import androidx.room.RoomDatabase
     entities = [
         MemberEntity::class,
         ProgramEntity::class,
+        ProgramRegistrationEntity::class,
         ShiftEntity::class,
         NoticeEntity::class,
         BaseProfileEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class BasijDatabase : RoomDatabase() {

@@ -106,6 +106,9 @@ fun MembersScreen(
     onDeleteMember: (MemberEntity) -> Unit,
     onRegenerateAddress: (MemberEntity) -> Unit,
     onOpenMemberPanel: (MemberEntity) -> Unit,
+    canManageMembers: Boolean = true,
+    canDeleteMembers: Boolean = true,
+    showAccessAddresses: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -151,7 +154,11 @@ fun MembersScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${members.size.toPersianDigits()} عضو • زیر هر حساب نشانی اختصاصی ورود کاربری نمایش داده می‌شود",
+                        text = if (showAccessAddresses) {
+                            "${members.size.toPersianDigits()} عضو • زیر هر حساب نشانی اختصاصی ورود کاربری نمایش داده می‌شود"
+                        } else {
+                            "${members.size.toPersianDigits()} عضو • نمایش فهرست اعضای پایگاه (فقط مشاهده)"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -216,9 +223,13 @@ fun MembersScreen(
                 EmptyStateView(
                     icon = Icons.Default.Groups,
                     title = "عضوی یافت نشد",
-                    subtitle = "فیلتر جست‌وجو را تغییر دهید یا عضو جدیدی اضافه کنید تا نشانی ورود او ساخته شود.",
-                    actionLabel = "ثبت عضو جدید",
-                    onAction = { onShowAddSheetChange(true) }
+                    subtitle = if (canManageMembers) {
+                        "فیلتر جست‌وجو را تغییر دهید یا عضو جدیدی اضافه کنید تا نشانی ورود او ساخته شود."
+                    } else {
+                        "با فیلتر جست‌وجوی فعلی عضوی پیدا نشد."
+                    },
+                    actionLabel = if (canManageMembers) "ثبت عضو جدید" else null,
+                    onAction = if (canManageMembers) ({ onShowAddSheetChange(true) }) else null
                 )
             } else {
                 LazyColumn(
@@ -229,6 +240,9 @@ fun MembersScreen(
                     items(filteredMembers, key = { it.id }) { member ->
                         MemberCard(
                             member = member,
+                            canManageMembers = canManageMembers,
+                            canDeleteMembers = canDeleteMembers,
+                            showAccessAddresses = showAccessAddresses,
                             onEdit = { editingMember = member },
                             onDelete = { deletingMember = member },
                             onToggleAttendance = { onCycleAttendance(member) },
@@ -254,7 +268,7 @@ fun MembersScreen(
         }
     }
 
-    if (showAddSheet || editingMember != null) {
+    if (canManageMembers && (showAddSheet || editingMember != null)) {
         MemberFormSheet(
             initial = editingMember,
             onDismiss = {
@@ -285,6 +299,9 @@ fun MembersScreen(
 @Composable
 private fun MemberCard(
     member: MemberEntity,
+    canManageMembers: Boolean,
+    canDeleteMembers: Boolean,
+    showAccessAddresses: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onToggleAttendance: () -> Unit,
@@ -306,7 +323,7 @@ private fun MemberCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit)
+            .then(if (canManageMembers) Modifier.clickable(onClick = onEdit) else Modifier)
             .testTag("member_card_${member.id}"),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -357,7 +374,8 @@ private fun MemberCard(
                     )
                 }
                 Surface(
-                    onClick = onToggleAttendance,
+                    onClick = { if (canManageMembers) onToggleAttendance() },
+                    enabled = canManageMembers,
                     shape = RoundedCornerShape(50),
                     color = attBg,
                     modifier = Modifier.testTag("member_attendance_toggle_${member.id}")
@@ -411,130 +429,136 @@ private fun MemberCard(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(onClick = onEdit) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "ویرایش ${member.fullName}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (canManageMembers) {
+                        IconButton(onClick = onEdit) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = "ویرایش ${member.fullName}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "حذف ${member.fullName}",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (canDeleteMembers) {
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "حذف ${member.fullName}",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            if (showAccessAddresses) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
-            // Dedicated Member Login Address Box shown directly under the account card
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("member_access_box_${member.id}")
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                // Dedicated Member Login Address Box shown directly under the account card
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("member_access_box_${member.id}")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Link,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "نشانی ورود به پنل کاربری:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row {
+                                IconButton(
+                                    onClick = onCopyAddress,
+                                    modifier = Modifier.testTag("copy_address_${member.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Default.ContentCopy,
+                                        contentDescription = "کپی نشانی ورود",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onShareAddress,
+                                    modifier = Modifier.testTag("share_address_${member.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Share,
+                                        contentDescription = "ارسال نشانی ورود",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onRegenerateAddress,
+                                    modifier = Modifier.testTag("regen_address_${member.id}")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = "ساخت نشانی جدید",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = member.accessAddress.ifBlank { "در حال صدور..." },
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = VazirmatnFontFamily,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onOpenMemberPanel,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_member_panel_${member.id}")
                         ) {
                             Icon(
-                                Icons.Default.Link,
+                                Icons.AutoMirrored.Filled.Login,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
-                            Text(
-                                text = "نشانی ورود به پنل کاربری:",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ورود به پنل کاربری با این نشانی")
                         }
-                        Row {
-                            IconButton(
-                                onClick = onCopyAddress,
-                                modifier = Modifier.testTag("copy_address_${member.id}")
-                            ) {
-                                Icon(
-                                    Icons.Default.ContentCopy,
-                                    contentDescription = "کپی نشانی ورود",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = onShareAddress,
-                                modifier = Modifier.testTag("share_address_${member.id}")
-                            ) {
-                                Icon(
-                                    Icons.Default.Share,
-                                    contentDescription = "ارسال نشانی ورود",
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = onRegenerateAddress,
-                                modifier = Modifier.testTag("regen_address_${member.id}")
-                            ) {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = "ساخت نشانی جدید",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = member.accessAddress.ifBlank { "در حال صدور..." },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = VazirmatnFontFamily,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = onOpenMemberPanel,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_member_panel_${member.id}")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Login,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("ورود به پنل کاربری با این نشانی")
                     }
                 }
             }

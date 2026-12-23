@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ProgramCategory
 import com.example.data.ProgramEntity
+import com.example.data.ProgramRegistrationEntity
 import com.example.data.ShiftEntity
 import com.example.data.ShiftPeriod
 import com.example.data.ShiftStatus
@@ -90,6 +92,7 @@ import com.example.ui.components.JalaliDateHelper
 import com.example.ui.components.ManagedImage
 import com.example.ui.components.ProgramCapacityBanner
 import com.example.ui.components.ProgramCheckInDialog
+import com.example.ui.components.ProgramParticipantsSheet
 import com.example.ui.components.StatusPill
 import com.example.ui.components.dialPhone
 import com.example.ui.components.toPersianDigits
@@ -123,6 +126,11 @@ fun ProgramsScreen(
     onSaveShift: (ShiftEntity) -> Unit,
     onCycleShiftStatus: (ShiftEntity) -> Unit,
     onDeleteShift: (ShiftEntity) -> Unit,
+    registrations: List<ProgramRegistrationEntity> = emptyList(),
+    currentMemberId: Long = 0L,
+    canManagePrograms: Boolean = true,
+    canManageShifts: Boolean = true,
+    canViewParticipants: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -131,6 +139,7 @@ fun ProgramsScreen(
     var editingShift by remember { mutableStateOf<ShiftEntity?>(null) }
     var deletingShift by remember { mutableStateOf<ShiftEntity?>(null) }
     var checkInDialogProgram by remember { mutableStateOf<ProgramEntity?>(null) }
+    var participantsProgram by remember { mutableStateOf<ProgramEntity?>(null) }
 
     val filteredPrograms = remember(programs, selectedCategory) {
         if (selectedCategory == null) programs
@@ -213,9 +222,9 @@ fun ProgramsScreen(
                     EmptyStateView(
                         icon = Icons.Default.EventAvailable,
                         title = "برنامه‌ای در این دسته ثبت نشده",
-                        subtitle = "برنامه فرهنگی، جهادی یا آموزشی جدیدی ایجاد کنید.",
-                        actionLabel = "ثبت برنامه جدید",
-                        onAction = { onShowAddProgramSheetChange(true) }
+                        subtitle = if (canManagePrograms) "برنامه فرهنگی، جهادی یا آموزشی جدیدی ایجاد کنید." else "برنامه‌ای در این دسته تعریف نشده است.",
+                        actionLabel = if (canManagePrograms) "ثبت برنامه جدید" else null,
+                        onAction = if (canManagePrograms) ({ onShowAddProgramSheetChange(true) }) else null
                     )
                 } else {
                     LazyColumn(
@@ -224,9 +233,15 @@ fun ProgramsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(filteredPrograms, key = { it.id }) { program ->
+                            val isCheckedIn = registrations.any { it.programId == program.id && it.memberId == currentMemberId }
+                            val participantCount = registrations.count { it.programId == program.id }
                             ProgramCard(
-                                program = program,
-                                onToggleCheckIn = { checkInDialogProgram = program },
+                                program = program.copy(userCheckedIn = isCheckedIn),
+                                participantCount = participantCount,
+                                canManagePrograms = canManagePrograms,
+                                canViewParticipants = canViewParticipants,
+                                onViewParticipants = { participantsProgram = program },
+                                onToggleCheckIn = { checkInDialogProgram = program.copy(userCheckedIn = isCheckedIn) },
                                 onEdit = { editingProgram = program },
                                 onDelete = { deletingProgram = program }
                             )
@@ -238,9 +253,9 @@ fun ProgramsScreen(
                     EmptyStateView(
                         icon = Icons.Default.Schedule,
                         title = "کشیکی ثبت نشده است",
-                        subtitle = "شیفت‌های نگهبانی و گشت محله را برنامه‌ریزی کنید.",
-                        actionLabel = "ثبت کشیک جدید",
-                        onAction = { onShowAddShiftSheetChange(true) }
+                        subtitle = if (canManageShifts) "شیفت‌های نگهبانی و گشت محله را برنامه‌ریزی کنید." else "کشیکی ثبت نشده است.",
+                        actionLabel = if (canManageShifts) "ثبت کشیک جدید" else null,
+                        onAction = if (canManageShifts) ({ onShowAddShiftSheetChange(true) }) else null
                     )
                 } else {
                     LazyColumn(
@@ -251,6 +266,7 @@ fun ProgramsScreen(
                         items(shifts, key = { it.id }) { shift ->
                             ShiftCard(
                                 shift = shift,
+                                canManageShifts = canManageShifts,
                                 onToggleStatus = { onCycleShiftStatus(shift) },
                                 onCall = { dialPhone(context, shift.memberPhone) },
                                 onEdit = { editingShift = shift },
@@ -263,7 +279,7 @@ fun ProgramsScreen(
         }
     }
 
-    if (showAddProgramSheet || editingProgram != null) {
+    if (canManagePrograms && (showAddProgramSheet || editingProgram != null)) {
         ProgramFormSheet(
             initial = editingProgram,
             onUploadImage = onUploadProgramImage,
@@ -280,7 +296,7 @@ fun ProgramsScreen(
         )
     }
 
-    if (showAddShiftSheet || editingShift != null) {
+    if (canManageShifts && (showAddShiftSheet || editingShift != null)) {
         ShiftFormSheet(
             initial = editingShift,
             onDismiss = {
@@ -329,25 +345,34 @@ fun ProgramsScreen(
             onDismiss = { checkInDialogProgram = null }
         )
     }
+
+    participantsProgram?.let { target ->
+        ProgramParticipantsSheet(
+            program = target,
+            participants = registrations.filter { it.programId == target.id },
+            onDismiss = { participantsProgram = null }
+        )
+    }
 }
 
 @Composable
 private fun ProgramCard(
     program: ProgramEntity,
+    participantCount: Int,
+    canManagePrograms: Boolean,
+    canViewParticipants: Boolean,
+    onViewParticipants: () -> Unit,
     onToggleCheckIn: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val category = programCategoryOf(program.category)
     val coverRes = programCoverRes(program.coverKey)
-    val progress = if (program.capacity > 0) {
-        (program.registeredCount.toFloat() / program.capacity.toFloat()).coerceIn(0f, 1f)
-    } else 0f
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit)
+            .then(if (canManagePrograms) Modifier.clickable(onClick = onEdit) else Modifier)
             .testTag("program_card_${program.id}"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -422,6 +447,23 @@ private fun ProgramCard(
                     capacity = program.capacity
                 )
 
+                if (canViewParticipants) {
+                    OutlinedButton(
+                        onClick = onViewParticipants,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("program_participants_button_${program.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = "مشاهده شرکت‌کنندگان",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("مشاهده شرکت‌کنندگان (${participantCount.toPersianDigits()} نفر)")
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -432,7 +474,9 @@ private fun ProgramCard(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (program.userCheckedIn) StatusGreen else MaterialTheme.colorScheme.primary
                         ),
-                        modifier = Modifier.testTag("program_checkin_${program.id}")
+                        modifier = Modifier
+                            .then(if (canManagePrograms) Modifier else Modifier.fillMaxWidth())
+                            .testTag("program_checkin_${program.id}")
                     ) {
                         Icon(
                             if (program.userCheckedIn) Icons.Default.CheckCircle else Icons.Default.EventAvailable,
@@ -446,12 +490,14 @@ private fun ProgramCard(
                             else "ثبت حضور"
                         )
                     }
-                    Row {
-                        IconButton(onClick = onEdit) {
-                            Icon(Icons.Default.Edit, contentDescription = "ویرایش برنامه", modifier = Modifier.size(20.dp))
-                        }
-                        IconButton(onClick = onDelete) {
-                            Icon(Icons.Default.Delete, contentDescription = "حذف برنامه", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                    if (canManagePrograms) {
+                        Row {
+                            IconButton(onClick = onEdit) {
+                                Icon(Icons.Default.Edit, contentDescription = "ویرایش برنامه", modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = onDelete) {
+                                Icon(Icons.Default.Delete, contentDescription = "حذف برنامه", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
@@ -463,6 +509,7 @@ private fun ProgramCard(
 @Composable
 private fun ShiftCard(
     shift: ShiftEntity,
+    canManageShifts: Boolean,
     onToggleStatus: () -> Unit,
     onCall: () -> Unit,
     onEdit: () -> Unit,
@@ -479,7 +526,7 @@ private fun ShiftCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit)
+            .then(if (canManageShifts) Modifier.clickable(onClick = onEdit) else Modifier)
             .testTag("shift_card_${shift.id}"),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -523,7 +570,8 @@ private fun ShiftCard(
                     }
                 }
                 Surface(
-                    onClick = onToggleStatus,
+                    onClick = { if (canManageShifts) onToggleStatus() },
+                    enabled = canManageShifts,
                     shape = RoundedCornerShape(50),
                     color = stBg,
                     modifier = Modifier.testTag("shift_status_toggle_${shift.id}")
@@ -556,11 +604,13 @@ private fun ShiftCard(
                             Icon(Icons.Default.Call, contentDescription = "تماس", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         }
                     }
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = "ویرایش کشیک", modifier = Modifier.size(19.dp))
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "حذف کشیک", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp))
+                    if (canManageShifts) {
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Default.Edit, contentDescription = "ویرایش کشیک", modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Default.Delete, contentDescription = "حذف کشیک", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp))
+                        }
                     }
                 }
             }

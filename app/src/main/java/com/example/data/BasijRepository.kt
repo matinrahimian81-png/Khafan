@@ -25,6 +25,7 @@ class BasijRepository(
 ) {
     val members: Flow<List<MemberEntity>> = dao.observeMembers()
     val programs: Flow<List<ProgramEntity>> = dao.observePrograms()
+    val registrations: Flow<List<ProgramRegistrationEntity>> = dao.observeRegistrations()
     val shifts: Flow<List<ShiftEntity>> = dao.observeShifts()
     val notices: Flow<List<NoticeEntity>> = dao.observeNotices()
     val profile: Flow<BaseProfileEntity?> = dao.observeProfile()
@@ -66,8 +67,15 @@ class BasijRepository(
             seedSampleDataLocal()
         } else {
             dao.getAllMembersOnce().forEach { member ->
+                var updated = member
                 if (member.accessAddress.isBlank()) {
-                    dao.updateMember(member.copy(accessAddress = generateUniqueAccessAddress()))
+                    updated = updated.copy(accessAddress = generateUniqueAccessAddress())
+                }
+                if (member.rank == "BATTALION") {
+                    updated = updated.copy(rank = MemberRank.ACTIVE.name)
+                }
+                if (updated != member) {
+                    dao.updateMember(updated)
                 }
             }
         }
@@ -147,12 +155,26 @@ class BasijRepository(
             }
 
             dao.clearMembers()
-            dao.insertMembers(remoteMembers.map { it.toEntity() })
+            dao.insertMembers(remoteMembers.map { dto ->
+                val entity = dto.toEntity()
+                if (entity.rank == "BATTALION") entity.copy(rank = MemberRank.ACTIVE.name) else entity
+            })
 
             dao.clearPrograms()
             dao.insertPrograms(remotePrograms.map { dto ->
                 dto.toEntity(userCheckedIn = dto.id != null && localCheckedInIds.contains(dto.id))
             })
+
+            // Sync program registrations gracefully in case the new table hasn't been created yet
+            try {
+                val remoteRegistrations = remote.getRegistrations()
+                dao.clearRegistrations()
+                dao.insertRegistrations(remoteRegistrations.map { it.toEntity() })
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                // Keep existing local registrations until program_registrations SQL is executed
+            }
 
             dao.clearShifts()
             dao.insertShifts(remoteShifts.map { it.toEntity() })
@@ -253,6 +275,7 @@ class BasijRepository(
         }
         dao.clearMembers()
         dao.clearPrograms()
+        dao.clearRegistrations()
         dao.clearShifts()
         dao.clearNotices()
         dao.upsertProfile(nextProfile)
@@ -331,7 +354,7 @@ class BasijRepository(
                     fullName = "سجاد حسینی",
                     membershipCode = "BSJ-1403-07",
                     phoneNumber = "09127890123",
-                    rank = MemberRank.BATTALION.name,
+                    rank = MemberRank.ACTIVE.name,
                     responsibility = "سرگروه صالحین",
                     attendanceStatus = AttendanceStatus.EXCUSED.name,
                     joinDateFa = "۱۴۰۳/۰۳/۰۵",
@@ -546,6 +569,7 @@ class BasijRepository(
     }
 
     suspend fun deleteProgram(program: ProgramEntity): String? = withContext(Dispatchers.IO) {
+        dao.deleteRegistrationsForProgram(program.id)
         dao.deleteProgram(program)
         if (program.coverImageUrl.isNotBlank()) {
             SupabaseStorage.deleteImageByUrl(program.coverImageUrl)
@@ -559,6 +583,85 @@ class BasijRepository(
         } catch (e: Exception) {
             friendlyNetworkError(e)
         }
+    }
+
+    suspend fun registerForProgram(
+        program: ProgramEntity,
+        memberId: Long,
+        memberName: String,
+        memberPhone: String,
+        memberRank: String
+    ): RepoResult<Boolean> = withContext(Dispatchers.IO) {
+        val existing = dao.findRegistration(program.id, memberId)
+        if (existing != null) {
+            return@withContext RepoResult(false, null)
+        }
+        if (program.registeredCount >= program.capacity) {
+            return@withContext RepoResult(false, null)
+        }
+
+        val registration = ProgramRegistrationEntity(
+            programId = program.id,
+            memberId = memberId,
+            memberName = memberName,
+            memberPhone = memberPhone,
+            memberRank = memberRank,
+            registeredAt = System.currentTimeMillis()
+        )
+        val nextCount = (program.registeredCount + 1).coerceAtMost(program.capacity)
+        val updatedProgram = program.copy(registeredCount = nextCount, userCheckedIn = true)
+
+        var cloudErr: String? = null
+        val remote = api
+        val savedReg = if (remote != null) {
+            try {
+                val created = remote.createRegistration(registration.toDto(includeId = false)).firstOrNull()?.toEntity() ?: registration
+                remote.updateProgram("eq.${program.id}", updatedProgram.toDto(includeId = false))
+                created
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                cloudErr = friendlyNetworkError(e)
+                registration
+            }
+        } else registration
+
+        dao.insertRegistration(savedReg)
+        dao.insertProgram(updatedProgram)
+        RepoResult(true, cloudErr)
+    }
+
+    suspend fun unregisterFromProgram(
+        program: ProgramEntity,
+        memberId: Long
+    ): RepoResult<Boolean> = withContext(Dispatchers.IO) {
+        val existing = dao.findRegistration(program.id, memberId)
+        val nextCount = (program.registeredCount - 1).coerceAtLeast(0)
+        val updatedProgram = program.copy(registeredCount = nextCount, userCheckedIn = false)
+
+        if (existing != null) {
+            dao.deleteRegistration(existing)
+        }
+        dao.insertProgram(updatedProgram)
+
+        val remote = api ?: return@withContext RepoResult(true, null)
+        return@withContext try {
+            remote.deleteRegistrationByProgramAndMember("eq.${program.id}", "eq.$memberId")
+            remote.updateProgram("eq.${program.id}", updatedProgram.toDto(includeId = false))
+            RepoResult(true, null)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            RepoResult(true, friendlyNetworkError(e))
+        }
+    }
+
+    suspend fun getAllNoticesOnce(): List<NoticeEntity> = withContext(Dispatchers.IO) {
+        dao.getAllNoticesOnce()
+    }
+
+    suspend fun getAllProgramsOnce(): List<ProgramEntity> = withContext(Dispatchers.IO) {
+        dao.getAllProgramsOnce()
     }
 
     suspend fun uploadProgramCoverImage(context: Context, uri: Uri): StorageUploadResult {

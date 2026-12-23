@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -103,6 +104,9 @@ fun NoticesScreen(
     onTogglePin: (NoticeEntity) -> Unit,
     onMarkRead: (NoticeEntity) -> Unit,
     onDeleteNotice: (NoticeEntity) -> Unit,
+    canManageNotices: Boolean = true,
+    showSettingsButton: Boolean = true,
+    defaultAuthor: String = "فرمانده پایگاه",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -143,11 +147,13 @@ fun NoticesScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("notices_settings_button")
-                ) {
-                    Icon(Icons.Default.Settings, contentDescription = "تنظیمات پایگاه")
+                if (showSettingsButton) {
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("notices_settings_button")
+                    ) {
+                        Icon(Icons.Default.Settings, contentDescription = "تنظیمات پایگاه")
+                    }
                 }
             }
 
@@ -185,9 +191,9 @@ fun NoticesScreen(
                 EmptyStateView(
                     icon = Icons.Default.Campaign,
                     title = "اطلاعیه‌ای موجود نیست",
-                    subtitle = "اطلاعیه یا فراخوان جدیدی برای اعضای پایگاه منتشر کنید.",
-                    actionLabel = "انتشار اطلاعیه",
-                    onAction = { onShowAddSheetChange(true) }
+                    subtitle = if (canManageNotices) "اطلاعیه یا فراخوان جدیدی برای اعضای پایگاه منتشر کنید." else "اطلاعیه‌ای در این دسته ثبت نشده است.",
+                    actionLabel = if (canManageNotices) "انتشار اطلاعیه" else null,
+                    onAction = if (canManageNotices) ({ onShowAddSheetChange(true) }) else null
                 )
             } else {
                 LazyColumn(
@@ -198,6 +204,7 @@ fun NoticesScreen(
                     items(filteredNotices, key = { it.id }) { notice ->
                         NoticeCard(
                             notice = notice,
+                            canManageNotices = canManageNotices,
                             onMarkRead = { onMarkRead(notice) },
                             onTogglePin = { onTogglePin(notice) },
                             onShare = {
@@ -216,9 +223,10 @@ fun NoticesScreen(
         }
     }
 
-    if (showAddSheet || editingNotice != null) {
+    if (canManageNotices && (showAddSheet || editingNotice != null)) {
         NoticeFormSheet(
             initial = editingNotice,
+            defaultAuthor = defaultAuthor,
             onDismiss = {
                 onShowAddSheetChange(false)
                 editingNotice = null
@@ -247,6 +255,7 @@ fun NoticesScreen(
 @Composable
 private fun NoticeCard(
     notice: NoticeEntity,
+    canManageNotices: Boolean,
     onMarkRead: () -> Unit,
     onTogglePin: () -> Unit,
     onShare: () -> Unit,
@@ -333,13 +342,15 @@ private fun NoticeCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row {
-                    IconButton(onClick = onTogglePin) {
-                        Icon(
-                            if (notice.pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = if (notice.pinned) "برداشتن سنجاق" else "سنجاق کردن",
-                            tint = if (notice.pinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (canManageNotices) {
+                        IconButton(onClick = onTogglePin) {
+                            Icon(
+                                if (notice.pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                                contentDescription = if (notice.pinned) "برداشتن سنجاق" else "سنجاق کردن",
+                                tint = if (notice.pinned) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                     IconButton(onClick = onShare) {
                         Icon(
@@ -349,16 +360,18 @@ private fun NoticeCard(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = "ویرایش اطلاعیه", modifier = Modifier.size(19.dp))
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "حذف اطلاعیه",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (canManageNotices) {
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Default.Edit, contentDescription = "ویرایش اطلاعیه", modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "حذف اطلاعیه",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -370,13 +383,14 @@ private fun NoticeCard(
 @Composable
 private fun NoticeFormSheet(
     initial: NoticeEntity?,
+    defaultAuthor: String,
     onDismiss: () -> Unit,
     onSave: (NoticeEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
     var body by remember(initial) { mutableStateOf(initial?.body ?: "") }
-    var author by remember(initial) { mutableStateOf(initial?.author ?: "فرمانده پایگاه") }
+    var author by remember(initial) { mutableStateOf(initial?.author ?: defaultAuthor) }
     var priority by remember(initial) { mutableStateOf(noticePriorityOf(initial?.priority ?: NoticePriority.IMPORTANT.name)) }
     var pinned by remember(initial) { mutableStateOf(initial?.pinned ?: false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -483,7 +497,9 @@ fun BaseSettingsSheet(
     onToggleDarkMode: () -> Unit,
     onResetSampleData: () -> Unit,
     onChangePassword: (String, String, String, (Boolean, String) -> Unit) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    notificationsEnabled: Boolean = true,
+    onToggleNotifications: (Boolean) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var baseName by remember(profile) { mutableStateOf(profile.baseName) }
@@ -741,6 +757,22 @@ fun BaseSettingsSheet(
                     checked = profile.darkMode,
                     onCheckedChange = { onToggleDarkMode() },
                     modifier = Modifier.testTag("dark_mode_switch")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("اعلان‌های اطلاعیه‌ها و برنامه‌ها", style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = notificationsEnabled,
+                    onCheckedChange = onToggleNotifications,
+                    modifier = Modifier.testTag("notifications_switch")
                 )
             }
 

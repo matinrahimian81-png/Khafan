@@ -80,6 +80,7 @@ import com.example.ui.components.JalaliDateHelper
 import com.example.ui.components.ManagedImage
 import com.example.ui.components.ProgramCapacityBanner
 import com.example.ui.components.ProgramCheckInDialog
+import com.example.ui.components.ProgramParticipantsSheet
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatTile
 import com.example.ui.components.StatusPill
@@ -112,12 +113,15 @@ fun HomeScreen(
     onQuickAddNotice: () -> Unit,
     onToggleCheckIn: (ProgramEntity) -> Unit,
     onNoticeClick: (NoticeEntity) -> Unit,
+    currentMemberId: Long = 0L,
+    canViewParticipants: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val todayFa = remember { JalaliDateHelper.todayFullFa() }
     val featuredProgram = state.programs.firstOrNull()
     val recentNotices = state.notices.take(3)
     var checkInDialogProgram by remember { mutableStateOf<ProgramEntity?>(null) }
+    var participantsProgram by remember { mutableStateOf<ProgramEntity?>(null) }
 
     val heroPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -400,9 +404,14 @@ fun HomeScreen(
                             actionLabel = "همه برنامه‌ها",
                             onAction = onGoPrograms
                         )
+                        val isCheckedIn = state.isUserRegistered(featuredProgram.id, currentMemberId)
+                        val participantCount = state.participantsForProgram(featuredProgram.id).size
                         FeaturedProgramCard(
-                            program = featuredProgram,
-                            onToggleCheckIn = { checkInDialogProgram = featuredProgram },
+                            program = featuredProgram.copy(userCheckedIn = isCheckedIn),
+                            participantCount = participantCount,
+                            canViewParticipants = canViewParticipants,
+                            onViewParticipants = { participantsProgram = featuredProgram },
+                            onToggleCheckIn = { checkInDialogProgram = featuredProgram.copy(userCheckedIn = isCheckedIn) },
                             onClick = onGoPrograms
                         )
                     }
@@ -439,6 +448,14 @@ fun HomeScreen(
                 checkInDialogProgram = null
             },
             onDismiss = { checkInDialogProgram = null }
+        )
+    }
+
+    participantsProgram?.let { target ->
+        ProgramParticipantsSheet(
+            program = target,
+            participants = state.participantsForProgram(target.id),
+            onDismiss = { participantsProgram = null }
         )
     }
 }
@@ -494,6 +511,9 @@ private fun QuickActionTile(
 @Composable
 private fun FeaturedProgramCard(
     program: ProgramEntity,
+    participantCount: Int,
+    canViewParticipants: Boolean,
+    onViewParticipants: () -> Unit,
     onToggleCheckIn: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -629,6 +649,35 @@ private fun FeaturedProgramCard(
                             else if (program.registeredCount >= program.capacity) "تکمیل ظرفیت"
                             else "ثبت حضور"
                         )
+                    }
+                    if (canViewParticipants) {
+                        Surface(
+                            onClick = onViewParticipants,
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("featured_participants_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Groups,
+                                    contentDescription = "مشاهده شرکت‌کنندگان",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = participantCount.toPersianDigits(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                     Surface(
                         onClick = onClick,

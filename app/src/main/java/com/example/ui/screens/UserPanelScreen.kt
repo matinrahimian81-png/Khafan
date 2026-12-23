@@ -1,22 +1,19 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,25 +22,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,66 +63,92 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import com.example.ui.theme.VazirmatnFontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AttendanceStatus
 import com.example.data.MemberEntity
+import com.example.data.MemberRank
 import com.example.data.NoticeEntity
 import com.example.data.NoticePriority
+import com.example.data.ProgramCategory
 import com.example.data.ProgramEntity
+import com.example.data.RolePermissions
 import com.example.data.ShiftEntity
 import com.example.data.ShiftStatus
+import com.example.data.StorageUploadResult
 import com.example.data.attendanceStatusOf
 import com.example.data.memberRankOf
-import com.example.data.noticePriorityOf
-import com.example.data.programCategoryOf
 import com.example.data.shiftPeriodOf
 import com.example.data.shiftStatusOf
 import com.example.ui.BasijUiState
-import com.example.ui.components.EmptyStateView
 import com.example.ui.components.GeometricStarPattern
-import com.example.ui.components.ManagedImage
-import com.example.ui.components.ProgramCapacityBanner
-import com.example.ui.components.ProgramCheckInDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.initialsOf
-import com.example.ui.components.shareText
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.GoldAccentBorder
 import com.example.ui.theme.HeroOverlayDark
 import com.example.ui.theme.HeroOverlayMid
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusAmberBg
-import com.example.ui.theme.StatusBlue
-import com.example.ui.theme.StatusBlueBg
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusGreenBg
 import com.example.ui.theme.StatusRed
 import com.example.ui.theme.StatusRedBg
+import com.example.ui.theme.VazirmatnFontFamily
 
 @Composable
 fun UserPanelScreen(
     state: BasijUiState,
     member: MemberEntity,
+    permissions: RolePermissions,
     enteredFromAdmin: Boolean,
+    notificationsEnabled: Boolean,
     snackbarHostState: SnackbarHostState,
+    onToggleNotifications: (Boolean) -> Unit,
     onMarkNoticeRead: (NoticeEntity) -> Unit,
     onToggleProgramCheckIn: (ProgramEntity) -> Unit,
     onToggleDarkMode: () -> Unit,
     onBackToAdmin: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onSaveMember: (MemberEntity) -> Unit,
+    onCycleMemberAttendance: (MemberEntity) -> Unit,
+    onDeleteMember: (MemberEntity) -> Unit,
+    onRegenerateMemberAddress: (MemberEntity) -> Unit,
+    onSaveProgram: (ProgramEntity) -> Unit,
+    onUploadProgramImage: (Uri, (StorageUploadResult) -> Unit) -> Unit,
+    onCleanupUnusedImage: (String) -> Unit,
+    onDeleteProgram: (ProgramEntity) -> Unit,
+    onSaveShift: (ShiftEntity) -> Unit,
+    onCycleShiftStatus: (ShiftEntity) -> Unit,
+    onDeleteShift: (ShiftEntity) -> Unit,
+    onSaveNotice: (NoticeEntity) -> Unit,
+    onToggleNoticePin: (NoticeEntity) -> Unit,
+    onDeleteNotice: (NoticeEntity) -> Unit
 ) {
-    val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Notices, 1 = Programs, 2 = Profile & Shifts
-    var checkInDialogProgram by remember { mutableStateOf<ProgramEntity?>(null) }
+    // Tabs: 0 = Notices, 1 = Programs (& Shifts), 2 = Members (only if canViewMembers), 3 = Profile
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var programsTab by remember { mutableIntStateOf(0) }
+    var memberSearch by remember { mutableStateOf("") }
+    var memberRankFilter by remember { mutableStateOf<MemberRank?>(null) }
+    var programCategoryFilter by remember { mutableStateOf<ProgramCategory?>(null) }
+    var noticePriorityFilter by remember { mutableStateOf<NoticePriority?>(null) }
+
+    var showAddMemberSheet by remember { mutableStateOf(false) }
+    var showAddProgramSheet by remember { mutableStateOf(false) }
+    var showAddShiftSheet by remember { mutableStateOf(false) }
+    var showAddNoticeSheet by remember { mutableStateOf(false) }
+
     val memberShifts = remember(state.shifts, member) {
         state.shifts.filter { it.memberName.trim() == member.fullName.trim() }
+    }
+
+    val panelTitle = if (permissions.hasAnyManagementAccess) {
+        "پنل ${permissions.roleLabelFa}"
+    } else {
+        "پنل کاربری عضو"
     }
 
     Scaffold(
@@ -157,18 +180,66 @@ fun UserPanelScreen(
                     label = { Text("برنامه‌ها") },
                     modifier = Modifier.testTag("user_nav_programs")
                 )
+                if (permissions.canViewMembers) {
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = {
+                            Icon(
+                                if (selectedTab == 2) Icons.Filled.Groups else Icons.Outlined.Groups,
+                                contentDescription = "اعضا"
+                            )
+                        },
+                        label = { Text("اعضا") },
+                        modifier = Modifier.testTag("user_nav_members")
+                    )
+                }
                 NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
                     icon = {
                         Icon(
-                            if (selectedTab == 2) Icons.Filled.Person else Icons.Outlined.Person,
+                            if (selectedTab == 3) Icons.Filled.Person else Icons.Outlined.Person,
                             contentDescription = "حساب من"
                         )
                     },
                     label = { Text("حساب من") },
                     modifier = Modifier.testTag("user_nav_profile")
                 )
+            }
+        },
+        floatingActionButton = {
+            when (selectedTab) {
+                0 -> if (permissions.canManageNotices) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showAddNoticeSheet = true },
+                        icon = { Icon(Icons.Default.Add, contentDescription = "اطلاعیه جدید") },
+                        text = { Text("اطلاعیه جدید") },
+                        modifier = Modifier.testTag("user_fab_add_notice")
+                    )
+                }
+                1 -> {
+                    val canAdd = if (programsTab == 0) permissions.canManagePrograms else permissions.canManageShifts
+                    if (canAdd) {
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                if (programsTab == 0) showAddProgramSheet = true
+                                else showAddShiftSheet = true
+                            },
+                            icon = { Icon(Icons.Default.Add, contentDescription = "افزودن") },
+                            text = { Text(if (programsTab == 0) "برنامه جدید" else "کشیک جدید") },
+                            modifier = Modifier.testTag("user_fab_add_program")
+                        )
+                    }
+                }
+                2 -> if (permissions.canManageMembers) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showAddMemberSheet = true },
+                        icon = { Icon(Icons.Default.Add, contentDescription = "عضو جدید") },
+                        text = { Text("عضو جدید") },
+                        modifier = Modifier.testTag("user_fab_add_member")
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -183,7 +254,6 @@ fun UserPanelScreen(
                     .fillMaxSize()
                     .widthIn(max = 760.dp)
             ) {
-                // Admin Preview Banner if Admin entered using the member's link
                 if (enteredFromAdmin) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -197,7 +267,7 @@ fun UserPanelScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "حالت پیش‌نمایش پنل کاربری (${member.fullName})",
+                                text = "پیش‌نمایش پنل: ${member.fullName} (${permissions.roleLabelFa})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.Bold,
@@ -233,17 +303,17 @@ fun UserPanelScreen(
                     }
                 }
 
-                // Top Header Bar
+                // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "پنل کاربری عضو",
+                            text = panelTitle,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -268,92 +338,83 @@ fun UserPanelScreen(
                 }
 
                 when (selectedTab) {
-                    0 -> {
-                        if (state.notices.isEmpty()) {
-                            EmptyStateView(
-                                icon = Icons.Default.Campaign,
-                                title = "اطلاعیه‌ای منتشر نشده است",
-                                subtitle = "هر اطلاعیه‌ای که مدیر پایگاه ثبت کند اینجا نمایش داده می‌شود."
-                            )
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(state.notices, key = { it.id }) { notice ->
-                                    UserNoticeCard(
-                                        notice = notice,
-                                        onRead = { onMarkNoticeRead(notice) },
-                                        onShare = {
-                                            shareText(
-                                                context,
-                                                notice.title,
-                                                "${notice.title}\n\n${notice.body}\n— ${notice.author} (${notice.dateFa})"
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                    0 -> NoticesScreen(
+                        notices = state.notices,
+                        selectedPriority = noticePriorityFilter,
+                        showAddSheet = showAddNoticeSheet,
+                        onPrioritySelect = { noticePriorityFilter = it },
+                        onShowAddSheetChange = { showAddNoticeSheet = it },
+                        onOpenSettings = {},
+                        onSaveNotice = onSaveNotice,
+                        onTogglePin = onToggleNoticePin,
+                        onMarkRead = onMarkNoticeRead,
+                        onDeleteNotice = onDeleteNotice,
+                        canManageNotices = permissions.canManageNotices,
+                        showSettingsButton = false,
+                        defaultAuthor = permissions.roleLabelFa
+                    )
+
+                    1 -> ProgramsScreen(
+                        programs = state.programs,
+                        shifts = if (permissions.canManageShifts) state.shifts else memberShifts,
+                        selectedTabIndex = programsTab,
+                        selectedCategory = programCategoryFilter,
+                        showAddProgramSheet = showAddProgramSheet,
+                        showAddShiftSheet = showAddShiftSheet,
+                        onTabChange = { programsTab = it },
+                        onCategorySelect = { programCategoryFilter = it },
+                        onShowAddProgramSheetChange = { showAddProgramSheet = it },
+                        onShowAddShiftSheetChange = { showAddShiftSheet = it },
+                        onSaveProgram = onSaveProgram,
+                        onUploadProgramImage = onUploadProgramImage,
+                        onCleanupUnusedImage = onCleanupUnusedImage,
+                        onToggleCheckIn = onToggleProgramCheckIn,
+                        onDeleteProgram = onDeleteProgram,
+                        onSaveShift = onSaveShift,
+                        onCycleShiftStatus = onCycleShiftStatus,
+                        onDeleteShift = onDeleteShift,
+                        registrations = state.registrations,
+                        currentMemberId = member.id,
+                        canManagePrograms = permissions.canManagePrograms,
+                        canManageShifts = permissions.canManageShifts,
+                        canViewParticipants = permissions.canViewParticipants
+                    )
+
+                    2 -> if (permissions.canViewMembers) {
+                        MembersScreen(
+                            members = state.members,
+                            searchQuery = memberSearch,
+                            selectedRank = memberRankFilter,
+                            showAddSheet = showAddMemberSheet,
+                            onSearchChange = { memberSearch = it },
+                            onRankSelect = { memberRankFilter = it },
+                            onShowAddSheetChange = { showAddMemberSheet = it },
+                            onSaveMember = onSaveMember,
+                            onCycleAttendance = onCycleMemberAttendance,
+                            onDeleteMember = onDeleteMember,
+                            onRegenerateAddress = onRegenerateMemberAddress,
+                            onOpenMemberPanel = {},
+                            canManageMembers = permissions.canManageMembers,
+                            canDeleteMembers = permissions.canDeleteMembers,
+                            showAccessAddresses = permissions.canManageMembers
+                        )
                     }
 
-                    1 -> {
-                        if (state.programs.isEmpty()) {
-                            EmptyStateView(
-                                icon = Icons.Default.EventAvailable,
-                                title = "برنامه‌ای تعریف نشده",
-                                subtitle = "برنامه‌های جدید پایگاه در این بخش نمایش داده خواهند شد."
-                            )
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                items(state.programs, key = { it.id }) { program ->
-                                    UserProgramCard(
-                                        program = program,
-                                        onToggleCheckIn = { checkInDialogProgram = program }
-                                    )
-                                }
-                            }
+                    3 -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        item {
+                            MemberIdentityCard(member = member, baseName = state.profile.baseName)
                         }
-                    }
-
-                    2 -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            item {
-                                MemberIdentityCard(member = member, baseName = state.profile.baseName)
-                            }
-                            item {
-                                SectionHeader(title = "کشیک‌های ثبت‌شده شما (${memberShifts.size.toPersianDigits()})")
-                            }
-                            if (memberShifts.isEmpty()) {
-                                item {
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = MaterialTheme.colorScheme.surface,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = "در حال حاضر کشیکی برای شما ثبت نشده است.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(18.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                items(memberShifts, key = { it.id }) { shift ->
-                                    UserShiftCard(shift = shift)
-                                }
-                            }
+                        item {
+                            PermissionsSummaryCard(permissions = permissions)
+                        }
+                        item {
+                            SectionHeader(title = "کشیک‌های ثبت‌شده شما (${memberShifts.size.toPersianDigits()})")
+                        }
+                        if (memberShifts.isEmpty()) {
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
@@ -361,10 +422,31 @@ fun UserPanelScreen(
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    Text(
+                                        text = "در حال حاضر کشیکی برای شما ثبت نشده است.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(18.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            items(memberShifts, key = { it.id }) { shift ->
+                                UserShiftCard(shift = shift)
+                            }
+                        }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(16.dp),
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -380,6 +462,26 @@ fun UserPanelScreen(
                                             onCheckedChange = { onToggleDarkMode() }
                                         )
                                     }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                            Text("اعلان اطلاعیه‌ها و برنامه‌ها", style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                        Switch(
+                                            checked = notificationsEnabled,
+                                            onCheckedChange = onToggleNotifications,
+                                            modifier = Modifier.testTag("user_notifications_switch")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -387,17 +489,6 @@ fun UserPanelScreen(
                 }
             }
         }
-    }
-
-    checkInDialogProgram?.let { target ->
-        ProgramCheckInDialog(
-            program = target,
-            onConfirm = {
-                onToggleProgramCheckIn(target)
-                checkInDialogProgram = null
-            },
-            onDismiss = { checkInDialogProgram = null }
-        )
     }
 }
 
@@ -508,131 +599,48 @@ private fun MemberIdentityCard(member: MemberEntity, baseName: String) {
 }
 
 @Composable
-private fun UserNoticeCard(
-    notice: NoticeEntity,
-    onRead: () -> Unit,
-    onShare: () -> Unit
-) {
-    val priority = noticePriorityOf(notice.priority)
-    val (pText, pBg) = when (priority) {
-        NoticePriority.URGENT -> StatusRed to StatusRedBg
-        NoticePriority.IMPORTANT -> StatusAmber to StatusAmberBg
-        NoticePriority.NORMAL -> StatusGreen to StatusGreenBg
-    }
-
+private fun PermissionsSummaryCard(permissions: RolePermissions) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onRead),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            if (!notice.read) 1.5.dp else 1.dp,
-            if (!notice.read) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outlineVariant
-        )
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(label = priority.labelFa, textColor = pText, backgroundColor = pBg)
-                    if (notice.pinned) {
-                        StatusPill(
-                            label = "مهم",
-                            textColor = MaterialTheme.colorScheme.secondary,
-                            backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
-                            icon = Icons.Default.PushPin
-                        )
-                    }
-                }
-                Text(notice.dateFa, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(
-                text = notice.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (!notice.read) FontWeight.Bold else FontWeight.SemiBold
-            )
-            Text(
-                text = notice.body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("از طرف: ${notice.author}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(onClick = onShare) {
-                    Icon(Icons.Default.Share, contentDescription = "اشتراک‌گذاری", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UserProgramCard(
-    program: ProgramEntity,
-    onToggleCheckIn: () -> Unit
-) {
-    val category = programCategoryOf(program.category)
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column {
-            Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
-                ManagedImage(
-                    imageUrl = program.coverImageUrl,
-                    fallbackRes = programCoverRes(program.coverKey),
-                    contentDescription = program.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
                 )
-                StatusPill(
-                    label = category.labelFa,
-                    textColor = Color(0xFF042A1B),
-                    backgroundColor = Color(0xFFFFE5B5),
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                Text(
+                    text = "دسترسی‌های سمت «${permissions.roleLabelFa}»",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
                 )
             }
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(program.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(program.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Outlined.AccessTime, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("${program.dateFa} • ${program.timeFa}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary)
-                    Text(program.location, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                ProgramCapacityBanner(
-                    registeredCount = program.registeredCount,
-                    capacity = program.capacity
-                )
-                Button(
-                    onClick = onToggleCheckIn,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (program.userCheckedIn) StatusGreen else MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+            permissions.summaryItemsFa.forEach { item ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(if (program.userCheckedIn) Icons.Default.CheckCircle else Icons.Default.EventAvailable, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = StatusGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Text(
-                        if (program.userCheckedIn) "حضور شما ثبت شده"
-                        else if (program.registeredCount >= program.capacity) "تکمیل ظرفیت"
-                        else "ثبت حضور من"
+                        text = item,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

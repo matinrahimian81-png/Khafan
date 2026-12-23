@@ -10,14 +10,20 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BasijDatabase
 import com.example.data.BasijRepository
+import com.example.data.SessionManager
 import com.example.ui.BasijApp
 import com.example.ui.BasijViewModel
+import com.example.ui.NotificationHelper
 import com.example.ui.theme.BasijTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: BasijViewModel by viewModels {
         val database = BasijDatabase.getInstance(applicationContext)
-        BasijViewModel.Factory(BasijRepository(database.basijDao()))
+        BasijViewModel.Factory(
+            repository = BasijRepository(database.basijDao()),
+            sessionManager = SessionManager(applicationContext),
+            notificationHelper = NotificationHelper(applicationContext)
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
