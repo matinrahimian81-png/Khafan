@@ -1,0 +1,6 @@
+{
+  "name": "پ۵",
+  "description": "اپلیکیشن مدیریت پ۵ شامل اعضا، برنامه‌ها و رویدادها، اطلاعیه‌ها، کشیک‌ها و حضور و غیاب",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

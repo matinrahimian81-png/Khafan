@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">پ۵</string>
+    <string name="nav_home">خانه</string>
+    <string name="nav_members">اعضا</string>
+    <string name="nav_programs">برنامه‌ها</string>
+    <string name="nav_notices">اطلاعیه‌ها</string>
+    <string name="local_storage_note">اطلاعات این اپلیکیشن به‌صورت محلی روی همین دستگاه ذخیره می‌شود.</string>
+</resources>
