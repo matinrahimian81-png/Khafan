@@ -20,11 +20,6 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    buildConfigField(
-      "String",
-      "SUPABASE_REST_URL",
-      "\"https://irkrslcudmhrromujtpr.supabase.co/rest/v1/\""
-    )
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

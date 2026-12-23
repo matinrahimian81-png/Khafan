@@ -54,12 +54,17 @@ jobs:
         env:
           SUPABASE_API_KEY: ${{ secrets.SUPABASE_API_KEY }}
         run: |
-          if [ -n "$SUPABASE_API_KEY" ]; then
-            printf 'SUPABASE_API_KEY=%s\n' "$SUPABASE_API_KEY" > .env
-          elif [ -f .env.example ]; then
-            cp .env.example .env
+          CLEAN_KEY="$(printf '%s' "$SUPABASE_API_KEY" | tr -d '\r\n' | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]"]*$//')"
+          if [ -n "$CLEAN_KEY" ]; then
+            printf 'SUPABASE_API_KEY=%s\n' "$CLEAN_KEY" > .env
+            echo "SUPABASE_API_KEY loaded from GitHub Secret (length: ${#CLEAN_KEY})"
           else
-            touch .env
+            echo "::warning::SUPABASE_API_KEY GitHub Secret is empty! Add it under Settings -> Secrets and variables -> Actions to connect the APK to Supabase."
+            if [ -f .env.example ]; then
+              cp .env.example .env
+            else
+              touch .env
+            fi
           fi
 
       - name: Set up Gradle

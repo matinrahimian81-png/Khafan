@@ -11,21 +11,14 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.concurrent.TimeUnit
 
 object SupabaseClient {
-    private const val PLACEHOLDER_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY"
-
     val baseUrl: String
-        get() {
-            val raw = BuildConfig.SUPABASE_REST_URL.trim()
-            return if (raw.endsWith("/")) raw else "$raw/"
-        }
+        get() = SupabaseConfig.REST_URL
 
     val apiKey: String
-        get() = BuildConfig.SUPABASE_API_KEY.trim()
+        get() = SupabaseConfig.apiKey
 
     val isConfigured: Boolean
-        get() = baseUrl.startsWith("https://") &&
-            apiKey.isNotBlank() &&
-            apiKey != PLACEHOLDER_KEY
+        get() = SupabaseConfig.isConfigured
 
     val api: SupabaseApi? by lazy {
         if (!isConfigured) return@lazy null

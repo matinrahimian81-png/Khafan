@@ -21,7 +21,7 @@ sealed interface StorageUploadResult {
 }
 
 object SupabaseStorage {
-    const val BUCKET_NAME = "p5-media"
+    const val BUCKET_NAME = SupabaseConfig.STORAGE_BUCKET
     private const val MAX_DIMENSION_PX = 1280
     private const val MAX_FILE_BYTES = 5 * 1024 * 1024 // 5 MB
     private val JPEG_MEDIA_TYPE = "image/jpeg".toMediaType()
@@ -34,18 +34,7 @@ object SupabaseStorage {
             .build()
     }
 
-    /**
-     * Derives the Supabase Storage REST base URL from SUPABASE_REST_URL.
-     * e.g. https://<ref>.supabase.co/rest/v1/ -> https://<ref>.supabase.co/storage/v1
-     */
-    private fun storageBaseUrl(): String {
-        val rest = SupabaseClient.baseUrl.trimEnd('/')
-        return if (rest.endsWith("/rest/v1")) {
-            rest.removeSuffix("/rest/v1") + "/storage/v1"
-        } else {
-            "$rest/storage/v1"
-        }
-    }
+    private fun storageBaseUrl(): String = SupabaseConfig.STORAGE_URL
 
     fun isValidImageUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
