@@ -5,28 +5,57 @@ import com.example.BuildConfig
 /**
  * Central Supabase configuration for the P5 app.
  *
- * Public, non-secret project values (REST URL, Storage URL, bucket name) live here
- * alongside the app's source files so every build target shares the same config.
- *
- * The API key is NOT hardcoded in source control for security. Instead, it is read
- * from BuildConfig.SUPABASE_API_KEY, which the Secrets Gradle Plugin populates from:
- *   - AI Studio: Secrets panel (auto-injected into .env)
- *   - GitHub Actions: Repository Secret `SUPABASE_API_KEY` (written to .env at build time)
- *   - Local builds: gitignored `.env` file at the project root (see `.env.example`)
+ * Reads values from root `supabase_config.properties` first (when filled in),
+ * and falls back seamlessly to `BuildConfig.SUPABASE_API_KEY` (from `.env` / Secrets panel)
+ * so the app works across AI Studio, GitHub Actions, and local builds.
  */
 object SupabaseConfig {
-    private const val PLACEHOLDER_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY"
+    private const val DEFAULT_REST_URL = "https://irkrslcudmhrromujtpr.supabase.co/rest/v1/"
+    private const val DEFAULT_STORAGE_URL = "https://irkrslcudmhrromujtpr.supabase.co/storage/v1"
+    private const val DEFAULT_STORAGE_BUCKET = "p5-media"
 
-    const val REST_URL = "https://irkrslcudmhrromujtpr.supabase.co/rest/v1/"
-    const val STORAGE_URL = "https://irkrslcudmhrromujtpr.supabase.co/storage/v1"
-    const val STORAGE_BUCKET = "p5-media"
+    private fun isPlaceholder(value: String): Boolean {
+        val trimmed = value.trim()
+        return trimmed.isEmpty() ||
+            trimmed.startsWith("YOUR_", ignoreCase = true) ||
+            trimmed.startsWith("PASTE_", ignoreCase = true) ||
+            trimmed.equals("REPLACE_ME", ignoreCase = true)
+    }
+
+    val REST_URL: String
+        get() {
+            val fromFile = BuildConfig.SUPABASE_FILE_REST_URL.trim()
+            val chosen = if (fromFile.startsWith("https://") || fromFile.startsWith("http://")) {
+                fromFile
+            } else {
+                DEFAULT_REST_URL
+            }
+            return if (chosen.endsWith("/")) chosen else "$chosen/"
+        }
+
+    val STORAGE_URL: String
+        get() {
+            val fromFile = BuildConfig.SUPABASE_FILE_STORAGE_URL.trim().trimEnd('/')
+            return if (fromFile.startsWith("https://") || fromFile.startsWith("http://")) {
+                fromFile
+            } else {
+                DEFAULT_STORAGE_URL
+            }
+        }
+
+    val STORAGE_BUCKET: String
+        get() {
+            val fromFile = BuildConfig.SUPABASE_FILE_STORAGE_BUCKET.trim()
+            return fromFile.ifBlank { DEFAULT_STORAGE_BUCKET }
+        }
 
     val apiKey: String
-        get() = BuildConfig.SUPABASE_API_KEY.trim().trim('"', '\'')
+        get() {
+            val fromFile = BuildConfig.SUPABASE_FILE_API_KEY.trim().trim('"', '\'')
+            if (!isPlaceholder(fromFile)) return fromFile
+            return BuildConfig.SUPABASE_API_KEY.trim().trim('"', '\'')
+        }
 
     val isConfigured: Boolean
-        get() = REST_URL.startsWith("https://") &&
-            apiKey.isNotBlank() &&
-            apiKey != PLACEHOLDER_KEY &&
-            !apiKey.startsWith("YOUR_")
+        get() = REST_URL.startsWith("https://") && !isPlaceholder(apiKey)
 }

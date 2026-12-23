@@ -21,7 +21,8 @@ sealed interface StorageUploadResult {
 }
 
 object SupabaseStorage {
-    const val BUCKET_NAME = SupabaseConfig.STORAGE_BUCKET
+    val BUCKET_NAME: String
+        get() = SupabaseConfig.STORAGE_BUCKET
     private const val MAX_DIMENSION_PX = 1280
     private const val MAX_FILE_BYTES = 5 * 1024 * 1024 // 5 MB
     private val JPEG_MEDIA_TYPE = "image/jpeg".toMediaType()

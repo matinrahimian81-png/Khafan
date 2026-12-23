@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -6,6 +7,18 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+}
+
+val supabaseConfigProps = Properties().apply {
+  val propsFile = rootProject.file("supabase_config.properties")
+  if (propsFile.isFile) {
+    propsFile.bufferedReader(Charsets.UTF_8).use { load(it) }
+  }
+}
+
+fun buildConfigStringLiteral(raw: String): String {
+  val escaped = raw.trim().replace("\\", "\\\\").replace("\"", "\\\"")
+  return "\"$escaped\""
 }
 
 android {
@@ -20,6 +33,26 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    buildConfigField(
+      "String",
+      "SUPABASE_FILE_REST_URL",
+      buildConfigStringLiteral(supabaseConfigProps.getProperty("SUPABASE_REST_URL", ""))
+    )
+    buildConfigField(
+      "String",
+      "SUPABASE_FILE_STORAGE_URL",
+      buildConfigStringLiteral(supabaseConfigProps.getProperty("SUPABASE_STORAGE_URL", ""))
+    )
+    buildConfigField(
+      "String",
+      "SUPABASE_FILE_STORAGE_BUCKET",
+      buildConfigStringLiteral(supabaseConfigProps.getProperty("SUPABASE_STORAGE_BUCKET", ""))
+    )
+    buildConfigField(
+      "String",
+      "SUPABASE_FILE_API_KEY",
+      buildConfigStringLiteral(supabaseConfigProps.getProperty("SUPABASE_API_KEY", ""))
+    )
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

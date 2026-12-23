@@ -55,15 +55,24 @@ jobs:
           SUPABASE_API_KEY: ${{ secrets.SUPABASE_API_KEY }}
         run: |
           CLEAN_KEY="$(printf '%s' "$SUPABASE_API_KEY" | tr -d '\r\n' | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]"]*$//')"
+          FILE_KEY=""
+          if [ -f supabase_config.properties ]; then
+            FILE_KEY="$(grep -E '^SUPABASE_API_KEY=' supabase_config.properties | head -n 1 | cut -d'=' -f2- | tr -d '\r\n' | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]"]*$//')"
+          fi
+          if [ -n "$FILE_KEY" ] && [[ "$FILE_KEY" != PASTE_* ]] && [[ "$FILE_KEY" != YOUR_* ]]; then
+            echo "SUPABASE_API_KEY loaded from supabase_config.properties (length: ${#FILE_KEY})"
+          fi
           if [ -n "$CLEAN_KEY" ]; then
             printf 'SUPABASE_API_KEY=%s\n' "$CLEAN_KEY" > .env
             echo "SUPABASE_API_KEY loaded from GitHub Secret (length: ${#CLEAN_KEY})"
           else
-            echo "::warning::SUPABASE_API_KEY GitHub Secret is empty! Add it under Settings -> Secrets and variables -> Actions to connect the APK to Supabase."
             if [ -f .env.example ]; then
               cp .env.example .env
             else
               touch .env
+            fi
+            if [ -z "$FILE_KEY" ] || [[ "$FILE_KEY" == PASTE_* ]] || [[ "$FILE_KEY" == YOUR_* ]]; then
+              echo "::warning::No SUPABASE_API_KEY set in supabase_config.properties or GitHub Secrets! App will run in local-only mode."
             fi
           fi
 
