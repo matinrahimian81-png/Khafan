@@ -185,5 +185,30 @@ UPDATE public.members
 SET rank = 'ACTIVE'
 WHERE rank = 'BATTALION';
 
--- ۱۰. بروزرسانی خودکار schema cache در PostgREST
+-- ۱۰. فعال‌سازی دریافت لحظه‌ای (Realtime) برای اطلاعیه‌ها، برنامه‌ها و ثبت‌نام‌ها
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'notices'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.notices;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'programs'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.programs;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'program_registrations'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.program_registrations;
+    END IF;
+END $$;
+
+-- ۱۱. بروزرسانی خودکار schema cache در PostgREST
 NOTIFY pgrst, 'reload schema';

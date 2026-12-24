@@ -56,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.service.RealtimeNotificationService
 import com.example.ui.components.toPersianDigits
 import com.example.ui.screens.BaseSettingsSheet
 import com.example.ui.screens.HomeScreen
@@ -75,6 +76,7 @@ fun BasijApp(
     val cloudStatus by viewModel.cloudStatus.collectAsStateWithLifecycle()
     val initialSyncFinished by viewModel.initialSyncFinished.collectAsStateWithLifecycle()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
+    val instantNotificationsEnabled by viewModel.instantNotificationsEnabled.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -101,7 +103,11 @@ fun BasijApp(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { /* Respect user choice silently */ }
+    ) { granted ->
+        if (granted) {
+            RealtimeNotificationService.startIfAllowed(context)
+        }
+    }
 
     LaunchedEffect(session, notificationsEnabled) {
         if (session != UserSession.Entry && notificationsEnabled && !askedNotificationPermission) {
@@ -163,8 +169,10 @@ fun BasijApp(
                     permissions = permissions,
                     enteredFromAdmin = currentSession.enteredFromAdmin,
                     notificationsEnabled = notificationsEnabled,
+                    instantNotificationsEnabled = instantNotificationsEnabled,
                     snackbarHostState = snackbarHostState,
                     onToggleNotifications = viewModel::setNotificationsEnabled,
+                    onToggleInstantNotifications = viewModel::setInstantNotificationsEnabled,
                     onMarkNoticeRead = viewModel::markNoticeRead,
                     onToggleProgramCheckIn = viewModel::toggleProgramCheckIn,
                     onToggleDarkMode = { viewModel.toggleDarkMode(state.profile) },
@@ -196,6 +204,7 @@ fun BasijApp(
                 state = state,
                 cloudStatus = cloudStatus,
                 notificationsEnabled = notificationsEnabled,
+                instantNotificationsEnabled = instantNotificationsEnabled,
                 snackbarHostState = snackbarHostState
             )
         }
@@ -208,6 +217,7 @@ private fun AdminPanelContent(
     state: BasijUiState,
     cloudStatus: CloudStatusUi,
     notificationsEnabled: Boolean,
+    instantNotificationsEnabled: Boolean,
     snackbarHostState: SnackbarHostState
 ) {
     val context = LocalContext.current
@@ -434,7 +444,9 @@ private fun AdminPanelContent(
             onChangePassword = viewModel::changeAdminPassword,
             onLogout = viewModel::logout,
             notificationsEnabled = notificationsEnabled,
-            onToggleNotifications = viewModel::setNotificationsEnabled
+            onToggleNotifications = viewModel::setNotificationsEnabled,
+            instantNotificationsEnabled = instantNotificationsEnabled,
+            onToggleInstantNotifications = viewModel::setInstantNotificationsEnabled
         )
     }
 }

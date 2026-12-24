@@ -12,6 +12,7 @@ import androidx.room.withTransaction
 import com.example.data.BasijDatabase
 import com.example.data.BasijRepository
 import com.example.data.SessionManager
+import com.example.service.RealtimeNotificationService
 import com.example.ui.BasijApp
 import com.example.ui.BasijViewModel
 import com.example.ui.NotificationHelper
@@ -29,8 +30,27 @@ class MainActivity : ComponentActivity() {
             sessionManager = SessionManager(applicationContext),
             notificationHelper = NotificationHelper(applicationContext),
             onNotificationsToggleChanged = { enabled ->
-                if (enabled) CloudSyncWorker.schedule(applicationContext)
-                else CloudSyncWorker.cancel(applicationContext)
+                if (enabled) {
+                    CloudSyncWorker.schedule(applicationContext)
+                    RealtimeNotificationService.startIfAllowed(applicationContext)
+                } else {
+                    CloudSyncWorker.cancel(applicationContext)
+                    RealtimeNotificationService.stop(applicationContext)
+                }
+            },
+            onInstantNotificationsToggleChanged = { enabled ->
+                if (enabled) RealtimeNotificationService.startIfAllowed(applicationContext)
+                else RealtimeNotificationService.stop(applicationContext)
+            },
+            onSessionActiveChanged = { active ->
+                if (active) {
+                    if (SessionManager(applicationContext).isNotificationsEnabled()) {
+                        CloudSyncWorker.schedule(applicationContext)
+                    }
+                    RealtimeNotificationService.startIfAllowed(applicationContext)
+                } else {
+                    RealtimeNotificationService.stop(applicationContext)
+                }
             }
         )
     }
@@ -40,6 +60,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (SessionManager(applicationContext).isNotificationsEnabled()) {
             CloudSyncWorker.schedule(applicationContext)
+            RealtimeNotificationService.startIfAllowed(applicationContext)
         }
         intent?.data?.toString()?.let { viewModel.handleDeepLink(it) }
 
@@ -50,6 +71,11 @@ class MainActivity : ComponentActivity() {
                 BasijApp(viewModel = viewModel, state = uiState)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        RealtimeNotificationService.startIfAllowed(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {

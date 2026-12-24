@@ -101,7 +101,9 @@ class BasijViewModel(
     private val repository: BasijRepository,
     private val sessionManager: SessionManager,
     private val notificationHelper: NotificationHelper,
-    private val onNotificationsToggleChanged: (Boolean) -> Unit = {}
+    private val onNotificationsToggleChanged: (Boolean) -> Unit = {},
+    private val onInstantNotificationsToggleChanged: (Boolean) -> Unit = {},
+    private val onSessionActiveChanged: (Boolean) -> Unit = {}
 ) : ViewModel() {
 
     private var liveSyncJob: Job? = null
@@ -116,6 +118,9 @@ class BasijViewModel(
 
     private val _notificationsEnabled = MutableStateFlow(sessionManager.isNotificationsEnabled())
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
+
+    private val _instantNotificationsEnabled = MutableStateFlow(sessionManager.isInstantNotificationsEnabled())
+    val instantNotificationsEnabled: StateFlow<Boolean> = _instantNotificationsEnabled.asStateFlow()
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
@@ -336,6 +341,18 @@ class BasijViewModel(
         }
     }
 
+    fun setInstantNotificationsEnabled(enabled: Boolean) {
+        _instantNotificationsEnabled.value = enabled
+        sessionManager.setInstantNotificationsEnabled(enabled)
+        onInstantNotificationsToggleChanged(enabled)
+        viewModelScope.launch {
+            _messages.emit(
+                if (enabled) "دریافت لحظه‌ای اعلان‌ها در پس‌زمینه فعال شد"
+                else "دریافت لحظه‌ای متوقف شد؛ بررسی دوره‌ای فعال می‌ماند"
+            )
+        }
+    }
+
     fun currentPermissions(): RolePermissions {
         return resolvePermissions(_session.value, uiState.value.members)
     }
@@ -459,6 +476,7 @@ class BasijViewModel(
                 _selectedDestination.value = AppDestination.HOME
                 sessionManager.saveAdminSession()
                 _session.value = UserSession.Admin
+                onSessionActiveChanged(true)
                 _messages.emit("با موفقیت وارد پنل مدیریت شدید")
             } else {
                 _authError.value = "رمز عبور مدیریت اشتباه است."
@@ -486,6 +504,7 @@ class BasijViewModel(
                     accessAddress = member.accessAddress,
                     enteredFromAdmin = false
                 )
+                onSessionActiveChanged(true)
                 _messages.emit("خوش آمدید، ${member.fullName}")
             } else {
                 _authError.value = "عضوی با این نشانی ورود یافت نشد. نشانی را بررسی کنید."
@@ -525,6 +544,7 @@ class BasijViewModel(
         _showAddNoticeSheet.value = false
         sessionManager.clearSession()
         _session.value = UserSession.Entry
+        onSessionActiveChanged(false)
     }
 
     fun handleDeepLink(rawUri: String?) {
@@ -875,7 +895,9 @@ class BasijViewModel(
         private val repository: BasijRepository,
         private val sessionManager: SessionManager,
         private val notificationHelper: NotificationHelper,
-        private val onNotificationsToggleChanged: (Boolean) -> Unit = {}
+        private val onNotificationsToggleChanged: (Boolean) -> Unit = {},
+        private val onInstantNotificationsToggleChanged: (Boolean) -> Unit = {},
+        private val onSessionActiveChanged: (Boolean) -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -883,7 +905,9 @@ class BasijViewModel(
                 repository,
                 sessionManager,
                 notificationHelper,
-                onNotificationsToggleChanged
+                onNotificationsToggleChanged,
+                onInstantNotificationsToggleChanged,
+                onSessionActiveChanged
             ) as T
         }
     }

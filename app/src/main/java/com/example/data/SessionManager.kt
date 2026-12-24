@@ -67,6 +67,12 @@ class SessionManager(context: Context) {
         prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
     }
 
+    fun isInstantNotificationsEnabled(): Boolean = prefs.getBoolean(KEY_INSTANT_NOTIFICATIONS, true)
+
+    fun setInstantNotificationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INSTANT_NOTIFICATIONS, enabled).apply()
+    }
+
     fun hasBaselineNotificationSnapshot(): Boolean = prefs.getBoolean(KEY_NOTIF_BASELINE_DONE, false)
 
     fun markBaselineNotificationSnapshotDone() {
@@ -124,6 +130,7 @@ class SessionManager(context: Context) {
         private const val KEY_MEMBER_ADDRESS = "member_access_address"
         private const val KEY_ENTERED_FROM_ADMIN = "entered_from_admin"
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+        private const val KEY_INSTANT_NOTIFICATIONS = "instant_notifications_enabled"
         private const val KEY_NOTIF_BASELINE_DONE = "notif_baseline_done"
         private const val KEY_NOTIFIED_NOTICE_IDS = "notified_notice_ids"
         private const val KEY_NOTIFIED_PROGRAM_IDS = "notified_program_ids"

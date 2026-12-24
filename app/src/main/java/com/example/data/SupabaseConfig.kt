@@ -49,6 +49,16 @@ object SupabaseConfig {
             return fromFile.ifBlank { DEFAULT_STORAGE_BUCKET }
         }
 
+    val REALTIME_WS_URL: String
+        get() {
+            val base = REST_URL
+                .replaceFirst("https://", "wss://")
+                .replaceFirst("http://", "ws://")
+                .substringBefore("/rest/v1")
+                .trimEnd('/')
+            return "$base/realtime/v1/websocket?apikey=$apiKey&vsn=1.0.0"
+        }
+
     val apiKey: String
         get() {
             val fromFile = BuildConfig.SUPABASE_FILE_API_KEY.trim().trim('"', '\'')

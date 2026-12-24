@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
@@ -106,8 +107,10 @@ fun UserPanelScreen(
     permissions: RolePermissions,
     enteredFromAdmin: Boolean,
     notificationsEnabled: Boolean,
+    instantNotificationsEnabled: Boolean = true,
     snackbarHostState: SnackbarHostState,
     onToggleNotifications: (Boolean) -> Unit,
+    onToggleInstantNotifications: (Boolean) -> Unit = {},
     onMarkNoticeRead: (NoticeEntity) -> Unit,
     onToggleProgramCheckIn: (ProgramEntity) -> Unit,
     onToggleDarkMode: () -> Unit,
@@ -480,6 +483,43 @@ fun UserPanelScreen(
                                             checked = notificationsEnabled,
                                             onCheckedChange = onToggleNotifications,
                                             modifier = Modifier.testTag("user_notifications_switch")
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Bolt,
+                                                contentDescription = null,
+                                                tint = if (notificationsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = "اعلان لحظه‌ای (مثل تلگرام)",
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = if (notificationsEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = "اتصال زنده در پس‌زمینه حتی وقتی برنامه بسته است",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Switch(
+                                            checked = instantNotificationsEnabled && notificationsEnabled,
+                                            enabled = notificationsEnabled,
+                                            onCheckedChange = onToggleInstantNotifications,
+                                            modifier = Modifier.testTag("user_instant_notifications_switch")
                                         )
                                     }
                                 }

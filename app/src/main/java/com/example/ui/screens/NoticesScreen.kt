@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
@@ -499,7 +500,9 @@ fun BaseSettingsSheet(
     onChangePassword: (String, String, String, (Boolean, String) -> Unit) -> Unit,
     onLogout: () -> Unit,
     notificationsEnabled: Boolean = true,
-    onToggleNotifications: (Boolean) -> Unit = {}
+    onToggleNotifications: (Boolean) -> Unit = {},
+    instantNotificationsEnabled: Boolean = true,
+    onToggleInstantNotifications: (Boolean) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var baseName by remember(profile) { mutableStateOf(profile.baseName) }
@@ -773,6 +776,42 @@ fun BaseSettingsSheet(
                     checked = notificationsEnabled,
                     onCheckedChange = onToggleNotifications,
                     modifier = Modifier.testTag("notifications_switch")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = if (notificationsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column {
+                        Text(
+                            text = "اعلان لحظه‌ای (مثل تلگرام)",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (notificationsEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "اتصال زنده در پس‌زمینه حتی وقتی برنامه بسته است",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = instantNotificationsEnabled && notificationsEnabled,
+                    enabled = notificationsEnabled,
+                    onCheckedChange = onToggleInstantNotifications,
+                    modifier = Modifier.testTag("instant_notifications_switch")
                 )
             }
 
