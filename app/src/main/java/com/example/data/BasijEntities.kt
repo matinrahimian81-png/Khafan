@@ -48,9 +48,9 @@ data class RolePermissions(
         fun forRank(rank: MemberRank): RolePermissions = when (rank) {
             MemberRank.COMMANDER -> RolePermissions(
                 isFullAdmin = false,
-                canViewMembers = true,
-                canManageMembers = true,
-                canDeleteMembers = true,
+                canViewMembers = false,
+                canManageMembers = false,
+                canDeleteMembers = false,
                 canManagePrograms = true,
                 canViewParticipants = true,
                 canManageShifts = true,
@@ -58,14 +58,13 @@ data class RolePermissions(
                 canManageBaseSettings = false,
                 roleLabelFa = rank.labelFa,
                 summaryItemsFa = listOf(
-                    "مدیریت کامل اعضا، حضور و غیاب و نشانی‌های ورود",
                     "ایجاد، ویرایش و حذف برنامه‌ها و مشاهده شرکت‌کنندگان",
                     "مدیریت کامل کشیک‌ها و انتشار اطلاعیه‌ها"
                 )
             )
             MemberRank.COUNCIL -> RolePermissions(
                 isFullAdmin = false,
-                canViewMembers = true,
+                canViewMembers = false,
                 canManageMembers = false,
                 canDeleteMembers = false,
                 canManagePrograms = true,
@@ -76,8 +75,7 @@ data class RolePermissions(
                 roleLabelFa = rank.labelFa,
                 summaryItemsFa = listOf(
                     "ایجاد و مدیریت برنامه‌ها و مشاهده شرکت‌کنندگان",
-                    "برنامه‌ریزی کشیک‌ها و انتشار یا ویرایش اطلاعیه‌ها",
-                    "مشاهده فهرست اعضا (بدون حذف عضو یا تغییر تنظیمات کل)"
+                    "برنامه‌ریزی کشیک‌ها و انتشار یا ویرایش اطلاعیه‌ها"
                 )
             )
             MemberRank.ACTIVE -> RolePermissions(

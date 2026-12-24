@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,20 +24,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,14 +40,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,23 +55,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import com.example.ui.theme.VazirmatnFontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.AuthSecurity
 import com.example.data.BaseProfileEntity
 import com.example.ui.CloudStatusUi
 import com.example.ui.components.GeometricStarPattern
 import com.example.ui.components.ManagedImage
-import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.GoldAccentBorder
 import com.example.ui.theme.HeroOverlayDark
 import com.example.ui.theme.HeroOverlayMid
+import com.example.ui.theme.VazirmatnFontFamily
 
 @Composable
 fun LoginScreen(
@@ -90,16 +75,12 @@ fun LoginScreen(
     cloudStatus: CloudStatusUi,
     errorMessage: String?,
     onClearError: () -> Unit,
-    onLoginAdmin: (String) -> Unit,
     onLoginMember: (String) -> Unit,
     onToggleDarkMode: () -> Unit,
     onSyncCloud: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Member, 1 = Admin
     var memberAddress by remember { mutableStateOf("") }
-    var adminPassword by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -195,7 +176,7 @@ fun LoginScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "سامانه مدیریت اعضا، اطلاعیه‌ها و برنامه‌ها",
+                            text = "سامانه اطلاعیه‌ها، برنامه‌ها و فعالیت‌های پایگاه",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center
@@ -204,7 +185,7 @@ fun LoginScreen(
                 }
             }
 
-            // Login Role Card
+            // Single Member Login Card (admin entry is intentionally hidden)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -214,205 +195,81 @@ fun LoginScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = "ورود به سامانه",
+                        text = "ورود به پنل کاربری",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = selectedTab == 0,
-                            onClick = {
-                                selectedTab = 0
-                                onClearError()
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            icon = {
-                                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            modifier = Modifier.testTag("login_tab_member")
-                        ) {
-                            Text("پنل کاربری")
-                        }
-                        SegmentedButton(
-                            selected = selectedTab == 1,
-                            onClick = {
-                                selectedTab = 1
-                                onClearError()
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                            icon = {
-                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
-                            },
-                            modifier = Modifier.testTag("login_tab_admin")
-                        ) {
-                            Text("پنل مدیریت")
-                        }
-                    }
+                    Text(
+                        text = "نشانی ورود اختصاصی خود را که دریافت کرده‌اید وارد کنید:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
-                    AnimatedContent(targetState = selectedTab, label = "login_mode") { tab ->
-                        if (tab == 0) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(
-                                    text = "نشانی ورود اختصاصی خود را که از مدیر پایگاه دریافت کرده‌اید وارد کنید:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                OutlinedTextField(
-                                    value = memberAddress,
-                                    onValueChange = {
-                                        memberAddress = it
+                    OutlinedTextField(
+                        value = memberAddress,
+                        onValueChange = {
+                            memberAddress = it
+                            onClearError()
+                        },
+                        label = { Text("نشانی ورود عضو") },
+                        placeholder = { Text("basij://member/...") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Link, contentDescription = "نشانی ورود")
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val clip = clipboard.getText()?.text.orEmpty()
+                                    if (clip.isNotBlank()) {
+                                        memberAddress = clip.trim()
                                         onClearError()
-                                    },
-                                    label = { Text("نشانی ورود عضو") },
-                                    placeholder = { Text("basij://member/...") },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.Link, contentDescription = "نشانی ورود")
-                                    },
-                                    trailingIcon = {
-                                        IconButton(
-                                            onClick = {
-                                                val clip = clipboard.getText()?.text.orEmpty()
-                                                if (clip.isNotBlank()) {
-                                                    memberAddress = clip.trim()
-                                                    onClearError()
-                                                }
-                                            }
-                                        ) {
-                                            Icon(Icons.Default.ContentPaste, contentDescription = "چسباندن نشانی")
-                                        }
-                                    },
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        fontFamily = VazirmatnFontFamily
-                                    ),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Uri,
-                                        imeAction = ImeAction.Done
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = { onLoginMember(memberAddress) }
-                                    ),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("member_address_login_input")
-                                )
-
-                                errorMessage?.let {
-                                    Text(
-                                        text = it,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-
-                                Button(
-                                    onClick = { onLoginMember(memberAddress) },
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp)
-                                        .testTag("login_member_button")
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("ورود به پنل کاربری")
-                                }
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(
-                                    text = "برای مدیریت اعضا، ساخت نشانی ورود و انتشار اطلاعیه‌ها رمز مخصوص مدیریت را وارد کنید:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                OutlinedTextField(
-                                    value = adminPassword,
-                                    onValueChange = {
-                                        adminPassword = it
-                                        onClearError()
-                                    },
-                                    label = { Text("رمز عبور مدیریت") },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.Lock, contentDescription = "رمز عبور")
-                                    },
-                                    trailingIcon = {
-                                        IconButton(onClick = { showPassword = !showPassword }) {
-                                            Icon(
-                                                imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                                contentDescription = if (showPassword) "مخفی کردن رمز" else "نمایش رمز"
-                                            )
-                                        }
-                                    },
-                                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Password,
-                                        imeAction = ImeAction.Done
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = { onLoginAdmin(adminPassword) }
-                                    ),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("admin_password_input")
-                                )
-
-                                if (profile.usingDefaultAdminPassword) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Info,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.secondary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = "رمز پیش‌فرض اولیه: ${AuthSecurity.DEFAULT_INITIAL_ADMIN_PASS.toPersianDigits()} (قابل تغییر در تنظیمات پنل مدیریت)",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
                                     }
                                 }
-
-                                errorMessage?.let {
-                                    Text(
-                                        text = it,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-
-                                Button(
-                                    onClick = { onLoginAdmin(adminPassword) },
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp)
-                                        .testTag("login_admin_button")
-                                ) {
-                                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("ورود به پنل مدیریت")
-                                }
+                            ) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "چسباندن نشانی")
                             }
-                        }
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = VazirmatnFontFamily
+                        ),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { onLoginMember(memberAddress) }
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("member_address_login_input")
+                    )
+
+                    errorMessage?.let {
+                        Text(
+                            text = it,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    Button(
+                        onClick = { onLoginMember(memberAddress) },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("login_member_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("ورود به پنل کاربری")
                     }
                 }
             }
@@ -483,7 +340,7 @@ fun LoginScreen(
             }
 
             Text(
-                text = "هر عضو پس از ثبت توسط مدیر، یک نشانی اختصاصی دریافت می‌کند که برای ورود به پنل کاربری خود از آن استفاده می‌نماید.",
+                text = "هر عضو یک نشانی اختصاصی دریافت می‌کند که برای ورود به پنل کاربری خود از آن استفاده می‌نماید.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

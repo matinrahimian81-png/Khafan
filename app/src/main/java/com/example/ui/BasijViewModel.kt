@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.AttendanceStatus
+import com.example.data.AuthSecurity
 import com.example.data.BaseProfileEntity
 import com.example.data.BasijRepository
 import com.example.data.CloudSyncResult
@@ -463,34 +464,22 @@ class BasijViewModel(
         _authError.value = null
     }
 
-    fun loginAsAdmin(password: String) {
-        if (password.isBlank()) {
-            _authError.value = "لطفاً رمز عبور مدیریت را وارد کنید."
+    fun loginAsMemberByAddress(rawAddress: String) {
+        if (rawAddress.isBlank()) {
+            _authError.value = "لطفاً نشانی ورود اختصاصی خود را وارد کنید."
             return
         }
         viewModelScope.launch {
             repository.ensureSeeded()
-            val ok = repository.verifyAdminPassword(password)
-            if (ok) {
+            if (AuthSecurity.isHiddenAdminCode(rawAddress)) {
                 _authError.value = null
                 _selectedDestination.value = AppDestination.HOME
                 sessionManager.saveAdminSession()
                 _session.value = UserSession.Admin
                 onSessionActiveChanged(true)
                 _messages.emit("با موفقیت وارد پنل مدیریت شدید")
-            } else {
-                _authError.value = "رمز عبور مدیریت اشتباه است."
+                return@launch
             }
-        }
-    }
-
-    fun loginAsMemberByAddress(rawAddress: String) {
-        if (rawAddress.isBlank()) {
-            _authError.value = "لطفاً نشانی ورود اختصاصی عضو را وارد کنید."
-            return
-        }
-        viewModelScope.launch {
-            repository.ensureSeeded()
             val member = repository.findMemberByAddress(rawAddress)
             if (member != null) {
                 _authError.value = null
@@ -507,7 +496,7 @@ class BasijViewModel(
                 onSessionActiveChanged(true)
                 _messages.emit("خوش آمدید، ${member.fullName}")
             } else {
-                _authError.value = "عضوی با این نشانی ورود یافت نشد. نشانی را بررسی کنید."
+                _authError.value = "نشانی ورود واردشده معتبر نیست. لطفاً دوباره بررسی کنید."
             }
         }
     }

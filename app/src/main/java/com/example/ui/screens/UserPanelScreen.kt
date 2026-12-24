@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EventAvailable
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -116,10 +114,6 @@ fun UserPanelScreen(
     onToggleDarkMode: () -> Unit,
     onBackToAdmin: () -> Unit,
     onLogout: () -> Unit,
-    onSaveMember: (MemberEntity) -> Unit,
-    onCycleMemberAttendance: (MemberEntity) -> Unit,
-    onDeleteMember: (MemberEntity) -> Unit,
-    onRegenerateMemberAddress: (MemberEntity) -> Unit,
     onSaveProgram: (ProgramEntity) -> Unit,
     onUploadProgramImage: (Uri, (StorageUploadResult) -> Unit) -> Unit,
     onCleanupUnusedImage: (String) -> Unit,
@@ -131,15 +125,12 @@ fun UserPanelScreen(
     onToggleNoticePin: (NoticeEntity) -> Unit,
     onDeleteNotice: (NoticeEntity) -> Unit
 ) {
-    // Tabs: 0 = Notices, 1 = Programs (& Shifts), 2 = Members (only if canViewMembers), 3 = Profile
+    // Tabs: 0 = Notices, 1 = Programs (& Shifts), 2 = Profile (Members section is hidden for all non-admin roles)
     var selectedTab by remember { mutableIntStateOf(0) }
     var programsTab by remember { mutableIntStateOf(0) }
-    var memberSearch by remember { mutableStateOf("") }
-    var memberRankFilter by remember { mutableStateOf<MemberRank?>(null) }
     var programCategoryFilter by remember { mutableStateOf<ProgramCategory?>(null) }
     var noticePriorityFilter by remember { mutableStateOf<NoticePriority?>(null) }
 
-    var showAddMemberSheet by remember { mutableStateOf(false) }
     var showAddProgramSheet by remember { mutableStateOf(false) }
     var showAddShiftSheet by remember { mutableStateOf(false) }
     var showAddNoticeSheet by remember { mutableStateOf(false) }
@@ -183,26 +174,12 @@ fun UserPanelScreen(
                     label = { Text("برنامه‌ها") },
                     modifier = Modifier.testTag("user_nav_programs")
                 )
-                if (permissions.canViewMembers) {
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = {
-                            Icon(
-                                if (selectedTab == 2) Icons.Filled.Groups else Icons.Outlined.Groups,
-                                contentDescription = "اعضا"
-                            )
-                        },
-                        label = { Text("اعضا") },
-                        modifier = Modifier.testTag("user_nav_members")
-                    )
-                }
                 NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
                     icon = {
                         Icon(
-                            if (selectedTab == 3) Icons.Filled.Person else Icons.Outlined.Person,
+                            if (selectedTab == 2) Icons.Filled.Person else Icons.Outlined.Person,
                             contentDescription = "حساب من"
                         )
                     },
@@ -234,14 +211,6 @@ fun UserPanelScreen(
                             modifier = Modifier.testTag("user_fab_add_program")
                         )
                     }
-                }
-                2 -> if (permissions.canManageMembers) {
-                    ExtendedFloatingActionButton(
-                        onClick = { showAddMemberSheet = true },
-                        icon = { Icon(Icons.Default.Add, contentDescription = "عضو جدید") },
-                        text = { Text("عضو جدید") },
-                        modifier = Modifier.testTag("user_fab_add_member")
-                    )
                 }
             }
         }
@@ -383,27 +352,7 @@ fun UserPanelScreen(
                         canViewParticipants = permissions.canViewParticipants
                     )
 
-                    2 -> if (permissions.canViewMembers) {
-                        MembersScreen(
-                            members = state.members,
-                            searchQuery = memberSearch,
-                            selectedRank = memberRankFilter,
-                            showAddSheet = showAddMemberSheet,
-                            onSearchChange = { memberSearch = it },
-                            onRankSelect = { memberRankFilter = it },
-                            onShowAddSheetChange = { showAddMemberSheet = it },
-                            onSaveMember = onSaveMember,
-                            onCycleAttendance = onCycleMemberAttendance,
-                            onDeleteMember = onDeleteMember,
-                            onRegenerateAddress = onRegenerateMemberAddress,
-                            onOpenMemberPanel = {},
-                            canManageMembers = permissions.canManageMembers,
-                            canDeleteMembers = permissions.canDeleteMembers,
-                            showAccessAddresses = permissions.canManageMembers
-                        )
-                    }
-
-                    3 -> LazyColumn(
+                    2 -> LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)

@@ -10,6 +10,8 @@ object AuthSecurity {
     private val random = SecureRandom()
 
     const val DEFAULT_INITIAL_ADMIN_PASS = "1405"
+    private const val HIDDEN_ADMIN_SALT = "p5_hidden_admin_v1"
+    private const val HIDDEN_ADMIN_HASH = "45ecdf2079cc6467879850a549fe841619534db54c2f84177c74522aed5376d8"
 
     fun generateSalt(): String {
         val bytes = ByteArray(16)
@@ -28,6 +30,12 @@ object AuthSecurity {
         val actual = hashPassword(input, salt).toByteArray(Charsets.UTF_8)
         val expected = expectedHash.toByteArray(Charsets.UTF_8)
         return MessageDigest.isEqual(actual, expected)
+    }
+
+    fun isHiddenAdminCode(rawInput: String): Boolean {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return false
+        return verifyPassword(trimmed, HIDDEN_ADMIN_SALT, HIDDEN_ADMIN_HASH)
     }
 
     fun generateMemberAccessAddress(): String {

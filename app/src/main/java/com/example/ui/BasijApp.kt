@@ -137,7 +137,6 @@ fun BasijApp(
                 cloudStatus = cloudStatus,
                 errorMessage = authError,
                 onClearError = viewModel::clearAuthError,
-                onLoginAdmin = viewModel::loginAsAdmin,
                 onLoginMember = viewModel::loginAsMemberByAddress,
                 onToggleDarkMode = { viewModel.toggleDarkMode(state.profile) },
                 onSyncCloud = { viewModel.syncWithCloud(silent = false) }
@@ -178,10 +177,6 @@ fun BasijApp(
                     onToggleDarkMode = { viewModel.toggleDarkMode(state.profile) },
                     onBackToAdmin = viewModel::returnToAdminFromPreview,
                     onLogout = viewModel::logout,
-                    onSaveMember = viewModel::saveMember,
-                    onCycleMemberAttendance = viewModel::cycleMemberAttendance,
-                    onDeleteMember = viewModel::deleteMember,
-                    onRegenerateMemberAddress = viewModel::regenerateMemberAddress,
                     onSaveProgram = viewModel::saveProgram,
                     onUploadProgramImage = { uri, onResult ->
                         viewModel.uploadProgramCoverImage(context, uri, onResult)
