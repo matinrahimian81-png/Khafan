@@ -89,10 +89,19 @@ class SessionManager(context: Context) {
         writeIdSet(KEY_NOTIFIED_PROGRAM_IDS, next)
     }
 
+    fun getNotifiedRegistrationIds(): Set<Long> = readIdSet(KEY_NOTIFIED_REGISTRATION_IDS)
+
+    fun addNotifiedRegistrationIds(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val next = getNotifiedRegistrationIds() + ids.filter { it > 0L }
+        writeIdSet(KEY_NOTIFIED_REGISTRATION_IDS, next)
+    }
+
     fun resetNotificationHistory() {
         prefs.edit()
             .remove(KEY_NOTIFIED_NOTICE_IDS)
             .remove(KEY_NOTIFIED_PROGRAM_IDS)
+            .remove(KEY_NOTIFIED_REGISTRATION_IDS)
             .putBoolean(KEY_NOTIF_BASELINE_DONE, false)
             .apply()
     }
@@ -118,6 +127,7 @@ class SessionManager(context: Context) {
         private const val KEY_NOTIF_BASELINE_DONE = "notif_baseline_done"
         private const val KEY_NOTIFIED_NOTICE_IDS = "notified_notice_ids"
         private const val KEY_NOTIFIED_PROGRAM_IDS = "notified_program_ids"
+        private const val KEY_NOTIFIED_REGISTRATION_IDS = "notified_registration_ids"
 
         private const val TYPE_NONE = "NONE"
         private const val TYPE_ADMIN = "ADMIN"

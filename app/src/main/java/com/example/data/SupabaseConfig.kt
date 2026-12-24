@@ -24,20 +24,20 @@ object SupabaseConfig {
 
     val REST_URL: String
         get() {
-            val fromFile = BuildConfig.SUPABASE_FILE_REST_URL.trim()
+            val fromFile = BuildConfig.SUPABASE_FILE_REST_URL.trim().trimEnd('/')
             val chosen = if (fromFile.startsWith("https://") || fromFile.startsWith("http://")) {
-                fromFile
+                if (fromFile.contains("/rest/v1")) fromFile else "$fromFile/rest/v1"
             } else {
-                DEFAULT_REST_URL
+                DEFAULT_REST_URL.trimEnd('/')
             }
-            return if (chosen.endsWith("/")) chosen else "$chosen/"
+            return "$chosen/"
         }
 
     val STORAGE_URL: String
         get() {
             val fromFile = BuildConfig.SUPABASE_FILE_STORAGE_URL.trim().trimEnd('/')
             return if (fromFile.startsWith("https://") || fromFile.startsWith("http://")) {
-                fromFile
+                if (fromFile.contains("/storage/v1")) fromFile else "$fromFile/storage/v1"
             } else {
                 DEFAULT_STORAGE_URL
             }

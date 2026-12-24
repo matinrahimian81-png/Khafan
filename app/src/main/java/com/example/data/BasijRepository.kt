@@ -5,6 +5,8 @@ import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface CloudSyncResult {
@@ -21,8 +23,10 @@ data class RepoResult<T>(
 class BasijRepository(
     private val dao: BasijDao,
     private val apiProvider: () -> SupabaseApi? = { SupabaseClient.api },
-    private val isConfiguredProvider: () -> Boolean = { SupabaseClient.isConfigured }
+    private val isConfiguredProvider: () -> Boolean = { SupabaseClient.isConfigured },
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() }
 ) {
+    private val syncMutex = Mutex()
     val members: Flow<List<MemberEntity>> = dao.observeMembers()
     val programs: Flow<List<ProgramEntity>> = dao.observePrograms()
     val registrations: Flow<List<ProgramRegistrationEntity>> = dao.observeRegistrations()
@@ -83,6 +87,9 @@ class BasijRepository(
 
     suspend fun syncFromCloud(): CloudSyncResult = withContext(Dispatchers.IO) {
         val remote = api ?: return@withContext CloudSyncResult.NotConfigured
+        if (!syncMutex.tryLock()) {
+            return@withContext CloudSyncResult.Synced("همگام‌سازی در حال انجام است")
+        }
         return@withContext try {
             val remoteProfiles = remote.getProfiles()
             val remoteMembers = remote.getMembers()
@@ -123,22 +130,49 @@ class BasijRepository(
                     remote.createNotice(n.toDto(includeId = false)).firstOrNull()?.toEntity() ?: n
                 }
 
-                dao.upsertProfile(profileToPush)
-                dao.clearMembers(); dao.insertMembers(pushedMembers)
-                dao.clearPrograms(); dao.insertPrograms(pushedPrograms)
-                dao.clearShifts(); dao.insertShifts(pushedShifts)
-                dao.clearNotices(); dao.insertNotices(pushedNotices)
+                runInTransaction {
+                    dao.upsertProfile(profileToPush)
+                    dao.clearMembers(); dao.insertMembers(pushedMembers)
+                    dao.clearPrograms(); dao.insertPrograms(pushedPrograms)
+                    dao.clearShifts(); dao.insertShifts(pushedShifts)
+                    dao.clearNotices(); dao.insertNotices(pushedNotices)
+                }
                 return@withContext CloudSyncResult.Synced("اطلاعات اولیه با Supabase همگام شد")
             }
 
-            // Pull live Supabase state into Room cache
-            val localCheckedInIds = dao.getAllProgramsOnce()
+            // Pull live registrations gracefully in case the new table hasn't been created yet
+            val remoteRegistrations = try {
+                remote.getRegistrations().map { it.toEntity() }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                null
+            }
+
+            val currentProfile = dao.getProfileOnce()
+            val currentMembers = dao.getAllMembersOnce()
+            val currentPrograms = dao.getAllProgramsOnce()
+            val currentRegistrations = dao.getAllRegistrationsOnce()
+            val currentShifts = dao.getAllShiftsOnce()
+            val currentNotices = dao.getAllNoticesOnce()
+
+            val localCheckedInIds = currentPrograms
                 .filter { it.userCheckedIn }
                 .map { it.id }
                 .toSet()
 
+            val mappedMembers = remoteMembers.map { dto ->
+                val entity = dto.toEntity()
+                if (entity.rank == "BATTALION") entity.copy(rank = MemberRank.ACTIVE.name) else entity
+            }
+            val mappedPrograms = remotePrograms.map { dto ->
+                dto.toEntity(userCheckedIn = dto.id != null && localCheckedInIds.contains(dto.id))
+            }
+            val mappedShifts = remoteShifts.map { it.toEntity() }
+            val mappedNotices = remoteNotices.map { it.toEntity() }
+
             val serverProfile = remoteProfiles.firstOrNull()?.toEntity()
-            if (serverProfile != null) {
+            val profileToSave = if (serverProfile != null) {
                 if (serverProfile.adminPasswordHash.isBlank() || serverProfile.adminPasswordSalt.isBlank()) {
                     val salt = AuthSecurity.generateSalt()
                     val hash = AuthSecurity.hashPassword(AuthSecurity.DEFAULT_INITIAL_ADMIN_PASS, salt)
@@ -148,45 +182,44 @@ class BasijRepository(
                         usingDefaultAdminPassword = true
                     )
                     remote.upsertProfile(fixed.toDto())
-                    dao.upsertProfile(fixed)
-                } else {
-                    dao.upsertProfile(serverProfile)
+                    fixed
+                } else serverProfile
+            } else null
+
+            // Atomic diff-based write: avoids empty-list flicker & redundant recompositions during 1s polling
+            runInTransaction {
+                if (profileToSave != null && profileToSave != currentProfile) {
+                    dao.upsertProfile(profileToSave)
+                }
+                if (mappedMembers.toSet() != currentMembers.toSet()) {
+                    dao.clearMembers()
+                    dao.insertMembers(mappedMembers)
+                }
+                if (mappedPrograms.toSet() != currentPrograms.toSet()) {
+                    dao.clearPrograms()
+                    dao.insertPrograms(mappedPrograms)
+                }
+                if (remoteRegistrations != null && remoteRegistrations.toSet() != currentRegistrations.toSet()) {
+                    dao.clearRegistrations()
+                    dao.insertRegistrations(remoteRegistrations)
+                }
+                if (mappedShifts.toSet() != currentShifts.toSet()) {
+                    dao.clearShifts()
+                    dao.insertShifts(mappedShifts)
+                }
+                if (mappedNotices.toSet() != currentNotices.toSet()) {
+                    dao.clearNotices()
+                    dao.insertNotices(mappedNotices)
                 }
             }
-
-            dao.clearMembers()
-            dao.insertMembers(remoteMembers.map { dto ->
-                val entity = dto.toEntity()
-                if (entity.rank == "BATTALION") entity.copy(rank = MemberRank.ACTIVE.name) else entity
-            })
-
-            dao.clearPrograms()
-            dao.insertPrograms(remotePrograms.map { dto ->
-                dto.toEntity(userCheckedIn = dto.id != null && localCheckedInIds.contains(dto.id))
-            })
-
-            // Sync program registrations gracefully in case the new table hasn't been created yet
-            try {
-                val remoteRegistrations = remote.getRegistrations()
-                dao.clearRegistrations()
-                dao.insertRegistrations(remoteRegistrations.map { it.toEntity() })
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                // Keep existing local registrations until program_registrations SQL is executed
-            }
-
-            dao.clearShifts()
-            dao.insertShifts(remoteShifts.map { it.toEntity() })
-
-            dao.clearNotices()
-            dao.insertNotices(remoteNotices.map { it.toEntity() })
 
             CloudSyncResult.Synced("اطلاعات از Supabase دریافت شد (${remoteMembers.size} عضو)")
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             CloudSyncResult.Error("خطا در ارتباط با Supabase: ${friendlyNetworkError(e)}")
+        } finally {
+            syncMutex.unlock()
         }
     }
 
@@ -662,6 +695,14 @@ class BasijRepository(
 
     suspend fun getAllProgramsOnce(): List<ProgramEntity> = withContext(Dispatchers.IO) {
         dao.getAllProgramsOnce()
+    }
+
+    suspend fun getAllRegistrationsOnce(): List<ProgramRegistrationEntity> = withContext(Dispatchers.IO) {
+        dao.getAllRegistrationsOnce()
+    }
+
+    suspend fun getAllMembersOnce(): List<MemberEntity> = withContext(Dispatchers.IO) {
+        dao.getAllMembersOnce()
     }
 
     suspend fun uploadProgramCoverImage(context: Context, uri: Uri): StorageUploadResult {

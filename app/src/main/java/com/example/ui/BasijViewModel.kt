@@ -26,6 +26,8 @@ import com.example.data.attendanceStatusOf
 import com.example.data.memberRankOf
 import com.example.data.shiftStatusOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 enum class AppDestination(val route: String, val labelFa: String) {
@@ -97,8 +100,13 @@ private data class CoreLists(
 class BasijViewModel(
     private val repository: BasijRepository,
     private val sessionManager: SessionManager,
-    private val notificationHelper: NotificationHelper
+    private val notificationHelper: NotificationHelper,
+    private val onNotificationsToggleChanged: (Boolean) -> Unit = {}
 ) : ViewModel() {
+
+    private var liveSyncJob: Job? = null
+    private var lastSyncHealthy: Boolean = true
+    private var isAppForeground: Boolean = false
 
     private val _session = MutableStateFlow<UserSession>(restoreInitialSession())
     val session: StateFlow<UserSession> = _session.asStateFlow()
@@ -223,8 +231,10 @@ class BasijViewModel(
         if (!sessionManager.hasBaselineNotificationSnapshot()) {
             val notices = repository.getAllNoticesOnce()
             val programs = repository.getAllProgramsOnce()
+            val registrations = repository.getAllRegistrationsOnce()
             sessionManager.addNotifiedNoticeIds(notices.map { it.id })
             sessionManager.addNotifiedProgramIds(programs.map { it.id })
+            sessionManager.addNotifiedRegistrationIds(registrations.map { it.id })
             sessionManager.markBaselineNotificationSnapshotDone()
         }
     }
@@ -232,19 +242,23 @@ class BasijViewModel(
     private suspend fun notifyNewSyncedItemsIfEnabled() {
         val notices = repository.getAllNoticesOnce()
         val programs = repository.getAllProgramsOnce()
+        val registrations = repository.getAllRegistrationsOnce()
 
         if (!sessionManager.hasBaselineNotificationSnapshot()) {
             sessionManager.addNotifiedNoticeIds(notices.map { it.id })
             sessionManager.addNotifiedProgramIds(programs.map { it.id })
+            sessionManager.addNotifiedRegistrationIds(registrations.map { it.id })
             sessionManager.markBaselineNotificationSnapshotDone()
             return
         }
 
         val knownNotices = sessionManager.getNotifiedNoticeIds()
         val knownPrograms = sessionManager.getNotifiedProgramIds()
+        val knownRegistrations = sessionManager.getNotifiedRegistrationIds()
 
         val newNotices = notices.filter { it.id > 0L && !knownNotices.contains(it.id) }
         val newPrograms = programs.filter { it.id > 0L && !knownPrograms.contains(it.id) }
+        val newRegistrations = registrations.filter { it.id > 0L && !knownRegistrations.contains(it.id) }
 
         if (_notificationsEnabled.value && _session.value != UserSession.Entry) {
             newNotices.take(3).forEach { notice ->
@@ -263,17 +277,62 @@ class BasijViewModel(
                     location = program.location
                 )
             }
+            val currentPerms = currentPermissions()
+            if (currentPerms.canViewParticipants) {
+                val currentMemberId = when (val s = _session.value) {
+                    UserSession.Admin -> 0L
+                    is UserSession.Member -> resolveMember(s, uiState.value.members)?.id ?: -1L
+                    UserSession.Entry -> -1L
+                }
+                val programsById = programs.associateBy { it.id }
+                newRegistrations
+                    .filter { it.memberId != currentMemberId }
+                    .take(3)
+                    .forEach { reg ->
+                        val title = programsById[reg.programId]?.title ?: "برنامه پایگاه"
+                        notificationHelper.notifyParticipantJoined(
+                            programId = reg.programId,
+                            programTitle = title,
+                            participantName = reg.memberName
+                        )
+                    }
+            }
         }
 
         sessionManager.addNotifiedNoticeIds(newNotices.map { it.id })
         sessionManager.addNotifiedProgramIds(newPrograms.map { it.id })
+        sessionManager.addNotifiedRegistrationIds(newRegistrations.map { it.id })
+    }
+
+    fun setAppForeground(foreground: Boolean) {
+        if (isAppForeground == foreground) return
+        isAppForeground = foreground
+        if (foreground) {
+            startLiveSyncLoop()
+        } else {
+            liveSyncJob?.cancel()
+            liveSyncJob = null
+        }
+    }
+
+    private fun startLiveSyncLoop() {
+        if (!repository.isCloudConfigured) return
+        liveSyncJob?.cancel()
+        liveSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                performSyncInternal(silent = true)
+                val waitMs = if (lastSyncHealthy) LIVE_POLL_INTERVAL_MS else ERROR_BACKOFF_INTERVAL_MS
+                delay(waitMs)
+            }
+        }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
         _notificationsEnabled.value = enabled
         sessionManager.setNotificationsEnabled(enabled)
+        onNotificationsToggleChanged(enabled)
         viewModelScope.launch {
-            _messages.emit(if (enabled) "اعلان‌های برنامه فعال شد" else "اعلان‌های برنامه غیرفعال شد")
+            _messages.emit(if (enabled) "اعلان‌های برنامه (حتی در پس‌زمینه) فعال شد" else "اعلان‌های برنامه غیرفعال شد")
         }
     }
 
@@ -310,44 +369,55 @@ class BasijViewModel(
 
     fun syncWithCloud(silent: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
+            performSyncInternal(silent)
+        }
+    }
+
+    private suspend fun performSyncInternal(silent: Boolean) {
+        if (!silent) {
             _cloudStatus.value = _cloudStatus.value.copy(
                 isConfigured = repository.isCloudConfigured,
                 isSyncing = true,
                 isError = false
             )
-            when (val result = repository.syncFromCloud()) {
-                CloudSyncResult.NotConfigured -> {
-                    val msg = "تنظیمات Supabase در فایل supabase_config.properties یافت نشد."
-                    _cloudStatus.value = CloudStatusUi(
-                        isConfigured = false,
-                        isSyncing = false,
-                        lastMessage = msg,
-                        isError = false
-                    )
-                    if (!silent) _messages.emit(msg)
-                }
-                is CloudSyncResult.Synced -> {
-                    notifyNewSyncedItemsIfEnabled()
-                    _cloudStatus.value = CloudStatusUi(
-                        isConfigured = true,
-                        isSyncing = false,
-                        lastMessage = result.message,
-                        isError = false
-                    )
-                    if (!silent) _messages.emit(result.message)
-                }
-                is CloudSyncResult.Error -> {
-                    _cloudStatus.value = CloudStatusUi(
-                        isConfigured = true,
-                        isSyncing = false,
-                        lastMessage = result.message,
-                        isError = true
-                    )
-                    if (!silent) _messages.emit(result.message)
-                }
-            }
-            _initialSyncFinished.value = true
         }
+        when (val result = repository.syncFromCloud()) {
+            CloudSyncResult.NotConfigured -> {
+                lastSyncHealthy = false
+                val msg = "تنظیمات Supabase در فایل supabase_config.properties یافت نشد."
+                _cloudStatus.value = CloudStatusUi(
+                    isConfigured = false,
+                    isSyncing = false,
+                    lastMessage = msg,
+                    isError = false
+                )
+                if (!silent) _messages.emit(msg)
+            }
+            is CloudSyncResult.Synced -> {
+                lastSyncHealthy = true
+                notifyNewSyncedItemsIfEnabled()
+                if (!silent || !_initialSyncFinished.value || _cloudStatus.value.isError) {
+                    _cloudStatus.value = CloudStatusUi(
+                        isConfigured = true,
+                        isSyncing = false,
+                        lastMessage = result.message,
+                        isError = false
+                    )
+                }
+                if (!silent) _messages.emit(result.message)
+            }
+            is CloudSyncResult.Error -> {
+                lastSyncHealthy = false
+                _cloudStatus.value = CloudStatusUi(
+                    isConfigured = true,
+                    isSyncing = false,
+                    lastMessage = result.message,
+                    isError = true
+                )
+                if (!silent) _messages.emit(result.message)
+            }
+        }
+        _initialSyncFinished.value = true
     }
 
     private suspend fun handleCloudError(cloudError: String?, successMessage: String? = null) {
@@ -796,14 +866,25 @@ class BasijViewModel(
 
     private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
+    companion object {
+        private const val LIVE_POLL_INTERVAL_MS = 1_000L
+        private const val ERROR_BACKOFF_INTERVAL_MS = 4_000L
+    }
+
     class Factory(
         private val repository: BasijRepository,
         private val sessionManager: SessionManager,
-        private val notificationHelper: NotificationHelper
+        private val notificationHelper: NotificationHelper,
+        private val onNotificationsToggleChanged: (Boolean) -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return BasijViewModel(repository, sessionManager, notificationHelper) as T
+            return BasijViewModel(
+                repository,
+                sessionManager,
+                notificationHelper,
+                onNotificationsToggleChanged
+            ) as T
         }
     }
 }
