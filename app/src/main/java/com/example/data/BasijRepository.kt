@@ -253,10 +253,16 @@ class BasijRepository(
     }
 
     suspend fun verifyAdminPassword(password: String): Boolean = withContext(Dispatchers.IO) {
+        val trimmed = password.trim()
+        if (trimmed.isEmpty()) return@withContext false
         val profile = dao.getProfileOnce() ?: createDefaultProfileWithHashedPassword().also {
             dao.upsertProfile(it)
         }
-        AuthSecurity.verifyPassword(password.trim(), profile.adminPasswordSalt, profile.adminPasswordHash)
+        if (profile.usingDefaultAdminPassword) {
+            AuthSecurity.isHiddenAdminCode(trimmed)
+        } else {
+            AuthSecurity.verifyPassword(trimmed, profile.adminPasswordSalt, profile.adminPasswordHash)
+        }
     }
 
     suspend fun updateAdminPassword(newPassword: String): String? = withContext(Dispatchers.IO) {

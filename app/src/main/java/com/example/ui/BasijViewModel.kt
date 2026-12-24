@@ -471,7 +471,10 @@ class BasijViewModel(
         }
         viewModelScope.launch {
             repository.ensureSeeded()
-            if (AuthSecurity.isHiddenAdminCode(rawAddress)) {
+            val trimmed = rawAddress.trim()
+            if (!trimmed.lowercase().startsWith("basij://member/") &&
+                repository.verifyAdminPassword(trimmed)
+            ) {
                 _authError.value = null
                 _selectedDestination.value = AppDestination.HOME
                 sessionManager.saveAdminSession()
